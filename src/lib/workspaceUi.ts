@@ -1,10 +1,139 @@
-import type { FixedStop, LegIndex } from "@/types/planner";
+import type {
+  BreakInsertionSelection,
+  CachedCandidateEntry,
+  FixedStop,
+  LegIndex,
+  PresetId,
+  RouteCachePayload,
+} from "@/types/planner";
 import {
   UNCACHED_REPLACEMENT_LANDMARKS,
   type ActiveDeliveryReplacement,
   type UncachedReplacementLandmark,
 } from "@/lib/replaceDelivery";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
+
+export const SAMPLE_SCENARIO_CONFIG = {
+  presetId: "campbell-10-deliveries" as PresetId,
+  slackMin: 12,
+  minStopMin: 10,
+  safewayName: "Safeway",
+  safewayAddressMatch: "1305 S Winchester",
+  safewayLegIndex: 9 as LegIndex,
+  skipStopIndex: 6,
+  fallbackSlackMin: 15,
+} as const;
+
+export type SamplePromptState =
+  | {
+      phase: "prompt_skip";
+      message: string;
+    }
+  | {
+      phase: "skip_fits";
+      message: string;
+    }
+  | {
+      phase: "routing_failed";
+      message: string;
+      fallbackSlackMin: number;
+    }
+  | {
+      phase: "budget_fallback";
+      message: string;
+    };
+
+/**
+ * Finds the cached Safeway at 1305 S Winchester Blvd (Leg 9) in the 10-stop route.
+ * Uses only the precomputed offline cache (0 OSRM calls).
+ */
+export function findSampleSafewayCandidate(
+  cache: RouteCachePayload
+): CachedCandidateEntry | null {
+  const match = cache.candidates.find(
+    (entry) =>
+      entry.place.name.toLowerCase() ===
+        SAMPLE_SCENARIO_CONFIG.safewayName.toLowerCase() &&
+      (entry.place.addressFreeform ?? "")
+        .toLowerCase()
+        .includes(SAMPLE_SCENARIO_CONFIG.safewayAddressMatch.toLowerCase()) &&
+      entry.legRoutes[SAMPLE_SCENARIO_CONFIG.safewayLegIndex]?.status === "ok"
+  );
+  return match ?? null;
+}
+
+/**
+ * Pure state machine for the optional, dismissible "Try a sample" inline prompt.
+ * - Returns null on normal load (never auto-launches) or once dismissed.
+ * - Never simulates a skip or claims success if live routing fails.
+ */
+export function deriveSamplePromptState(params: {
+  isSampleActive: boolean;
+  isSampleDismissed: boolean;
+  activeDispatchEdit: ActiveDispatchEdit | null;
+  addedBreak: BreakInsertionSelection | null;
+  sampleSafewayPlaceId: string | null;
+  hasSkipRoutingError: boolean;
+  budgetFallbackApplied: boolean;
+}): SamplePromptState | null {
+  const {
+    isSampleActive,
+    isSampleDismissed,
+    activeDispatchEdit,
+    addedBreak,
+    sampleSafewayPlaceId,
+    hasSkipRoutingError,
+    budgetFallbackApplied,
+  } = params;
+
+  if (!isSampleActive || isSampleDismissed) {
+    return null;
+  }
+
+  // If live Skip failed, keep route intact, never claim success, and offer 15m budget fallback
+  if (hasSkipRoutingError && !activeDispatchEdit) {
+    return {
+      phase: "routing_failed",
+      message:
+        "Live routing failed, so your route wasn’t changed. You can still test a larger budget instead:",
+      fallbackSlackMin: SAMPLE_SCENARIO_CONFIG.fallbackSlackMin,
+    };
+  }
+
+  const isSameSafewayBreak =
+    addedBreak !== null &&
+    sampleSafewayPlaceId !== null &&
+    addedBreak.placeId === sampleSafewayPlaceId &&
+    addedBreak.legIndex === SAMPLE_SCENARIO_CONFIG.safewayLegIndex;
+
+  // After a real live skip succeeds and the same Safeway break now fits
+  if (
+    activeDispatchEdit?.kind === "skip" &&
+    isSameSafewayBreak &&
+    addedBreak.fitStatus === "fits"
+  ) {
+    return {
+      phase: "skip_fits",
+      message:
+        "The same Safeway break now fits because skipping Stop 6 makes the route take less driving time against your original finish target.",
+    };
+  }
+
+  // If user chose the optional 15 min Overall Slack fallback after routing failed
+  if (budgetFallbackApplied && !activeDispatchEdit) {
+    return {
+      phase: "budget_fallback",
+      message:
+        "Overall Slack set to 15 min (budget change, not a dispatch change). Your route stops weren’t modified.",
+    };
+  }
+
+  return {
+    phase: "prompt_skip",
+    message:
+      "Dispatch canceled Stop 6. Skip it to see if your 10-minute break now fits.",
+  };
+}
 
 export interface ProposedReplacementPreview {
   targetStop: FixedStop;

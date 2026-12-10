@@ -2,11 +2,15 @@
 
 **Delivery Break Planner** helps a delivery driver fit a single break stop into a fixed-order route without reordering deliveries, separating added driving time from actual stop time left. It also shows immediately whether that break still fits against the original finish target after dispatch skips or replaces a delivery stop mid-shift.
 
-**Open the live demo:** [https://routebreak.vercel.app/](https://routebreak.vercel.app/) *(no installation or source ZIP is required to use the hosted demo).*
+**Open the live demo:** [https://routebreak.vercel.app/](https://routebreak.vercel.app/) — click **Try a sample** in the header to load a tight break scenario from cache and test skipping Stop 6 live *(no installation or source ZIP is required)*.
 
 ---
 
 ## Try this first
+
+Click **Try a sample** in the header, then follow the dismissible prompt to open **Skip**, select **Stop 6: Campbell Community Center**, and click **Apply Skip (Live)**. Watch the same Safeway break flip from **Tight** (`9 min 37 sec available`) to **Fits budget** (~13 min), then click **Undo** to restore the original route.
+
+**Manual walkthrough (fallback):**
 
 1. In the header, select **10-Stop Route (Campbell / West SJ)**. Set **Overall Slack** to **12 min** (`12m`) and **Min Stop** to **10 min**.
 2. In `Search place…`, search for `Safeway` and choose **Safeway** (`1305 S Winchester Blvd`) on **Leg 9**. Click **Preview**, then **Add Break**. The break shows **Tight**: `9 min 37 sec available (10 min minimum)` (`9m 37s` left).

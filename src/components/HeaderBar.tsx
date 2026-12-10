@@ -9,6 +9,7 @@ import {
   Download,
   FileCheck2,
   Info,
+  Play,
   Route,
   Upload,
   X,
@@ -38,6 +39,7 @@ interface HeaderBarProps {
   overtureRelease: string;
   activePresetId: PresetId;
   onSelectPreset: (presetId: PresetId) => void;
+  onTrySample: () => void;
   onImportRouteFile: (file: File) => void;
   importStatus: ImportedRouteBannerState | null;
   deliveryStopCount: number;
@@ -56,6 +58,7 @@ export function HeaderBar({
   overtureRelease,
   activePresetId,
   onSelectPreset,
+  onTrySample,
   onImportRouteFile,
   importStatus,
   deliveryStopCount,
@@ -406,6 +409,19 @@ export function HeaderBar({
               <Download className="h-3 w-3 text-slate-500" aria-hidden="true" />
               Download 10-Stop JSON
             </a>
+            <button
+              type="button"
+              onClick={onTrySample}
+              data-testid="try-sample-button"
+              title="Load the cached 10-stop route with 12 min slack, 10 min min stop, and Safeway (Leg 9) added"
+              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-900 hover:bg-indigo-100 transition-colors"
+            >
+              <Play
+                className="h-2.5 w-2.5 fill-indigo-600 text-indigo-600"
+                aria-hidden="true"
+              />
+              Try a sample
+            </button>
 
             {importStatus ? (
               <span
