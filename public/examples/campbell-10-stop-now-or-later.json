@@ -1,0 +1,129 @@
+{
+  "schemaVersion": "1.0",
+  "format": "delivery-break-planner-example-route",
+  "region": "campbell-west-sj-overture-2026-11-18",
+  "bounds": {
+    "xmin": -121.985,
+    "xmax": -121.925,
+    "ymin": 37.285,
+    "ymax": 37.335
+  },
+  "presetId": "campbell-10-now-or-later",
+  "name": "10-Stop Stop Now or Later (Campbell / West SJ)",
+  "description": "10-delivery route comparing an early-leg stop that looks close as-the-crow-flies across I-280/Stevens Creek against waiting for a later leg where driving overhead drops near zero.",
+  "defaults": {
+    "slackMinutes": 12,
+    "minStopMinutes": 8
+  },
+  "start": {
+    "id": "start",
+    "label": "Stevens Creek Blvd & S Winchester Blvd",
+    "address": "Stevens Creek Blvd & S Winchester Blvd, San Jose, CA",
+    "coordinates": [
+      -121.950328,
+      37.322364
+    ]
+  },
+  "stops": [
+    {
+      "id": "stop-1",
+      "order": 1,
+      "label": "Boynton High School",
+      "address": "901 Boynton Ave, San Jose, CA",
+      "coordinates": [
+        -121.966946,
+        37.310617
+      ]
+    },
+    {
+      "id": "stop-2",
+      "order": 2,
+      "label": "Starbird Park & Youth Center",
+      "address": "1050 Boynton Ave, San Jose, CA",
+      "coordinates": [
+        -121.965749,
+        37.306994
+      ]
+    },
+    {
+      "id": "stop-3",
+      "order": 3,
+      "label": "Hathaway Park",
+      "address": "Colombo Dr & Valle Vista Ave, San Jose, CA",
+      "coordinates": [
+        -121.979448,
+        37.296644
+      ]
+    },
+    {
+      "id": "stop-4",
+      "order": 4,
+      "label": "George C. Payne Elementary School",
+      "address": "3750 Gleason Ave, San Jose, CA",
+      "coordinates": [
+        -121.967332,
+        37.296088
+      ]
+    },
+    {
+      "id": "stop-5",
+      "order": 5,
+      "label": "Rosemary Elementary School",
+      "address": "401 W Hamilton Ave, Campbell, CA",
+      "coordinates": [
+        -121.957262,
+        37.294264
+      ]
+    },
+    {
+      "id": "stop-6",
+      "order": 6,
+      "label": "Campbell Community Center",
+      "address": "1 W Campbell Ave, Campbell, CA",
+      "coordinates": [
+        -121.951981,
+        37.288994
+      ]
+    },
+    {
+      "id": "stop-7",
+      "order": 7,
+      "label": "Campbell Library",
+      "address": "77 Harrison Ave, Campbell, CA",
+      "coordinates": [
+        -121.943231,
+        37.288213
+      ]
+    },
+    {
+      "id": "stop-8",
+      "order": 8,
+      "label": "Del Mar High School",
+      "address": "1224 Del Mar Ave, San Jose, CA",
+      "coordinates": [
+        -121.928335,
+        37.30299
+      ]
+    },
+    {
+      "id": "stop-9",
+      "order": 9,
+      "label": "Marijane Hamann Park",
+      "address": "2747 Westfield Ave, San Jose, CA",
+      "coordinates": [
+        -121.941996,
+        37.304266
+      ]
+    },
+    {
+      "id": "stop-10",
+      "order": 10,
+      "label": "Monroe Middle School",
+      "address": "1055 S Monroe St, San Jose, CA",
+      "coordinates": [
+        -121.944348,
+        37.30767
+      ]
+    }
+  ]
+}

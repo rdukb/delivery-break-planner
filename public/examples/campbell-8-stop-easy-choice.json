@@ -1,0 +1,109 @@
+{
+  "schemaVersion": "1.0",
+  "format": "delivery-break-planner-example-route",
+  "region": "campbell-west-sj-overture-2026-11-18",
+  "bounds": {
+    "xmin": -121.985,
+    "xmax": -121.925,
+    "ymin": 37.285,
+    "ymax": 37.335
+  },
+  "presetId": "campbell-8-easy-choice",
+  "name": "8-Stop Easy Choice (Campbell / West SJ)",
+  "description": "8-delivery public landmark loop where multiple breaks fit the 15-minute budget, showing how an on-corridor stop preserves noticeably more break time than an off-corridor option.",
+  "defaults": {
+    "slackMinutes": 15,
+    "minStopMinutes": 8
+  },
+  "start": {
+    "id": "start",
+    "label": "Stevens Creek Blvd & S Winchester Blvd",
+    "address": "Stevens Creek Blvd & S Winchester Blvd, San Jose, CA",
+    "coordinates": [
+      -121.950328,
+      37.322364
+    ]
+  },
+  "stops": [
+    {
+      "id": "stop-1",
+      "order": 1,
+      "label": "Lynhaven Elementary School",
+      "address": "881 S Cypress Ave, San Jose, CA",
+      "coordinates": [
+        -121.959861,
+        37.31149
+      ]
+    },
+    {
+      "id": "stop-2",
+      "order": 2,
+      "label": "Action Day Primary Plus / Elementary",
+      "address": "2001 Amber Dr, San Jose, CA",
+      "coordinates": [
+        -121.959305,
+        37.304822
+      ]
+    },
+    {
+      "id": "stop-3",
+      "order": 3,
+      "label": "George C. Payne Elementary School",
+      "address": "3750 Gleason Ave, San Jose, CA",
+      "coordinates": [
+        -121.967332,
+        37.296088
+      ]
+    },
+    {
+      "id": "stop-4",
+      "order": 4,
+      "label": "Rosemary Elementary School",
+      "address": "401 W Hamilton Ave, Campbell, CA",
+      "coordinates": [
+        -121.957262,
+        37.294264
+      ]
+    },
+    {
+      "id": "stop-5",
+      "order": 5,
+      "label": "Campbell Community Center",
+      "address": "1 W Campbell Ave, Campbell, CA",
+      "coordinates": [
+        -121.951981,
+        37.288994
+      ]
+    },
+    {
+      "id": "stop-6",
+      "order": 6,
+      "label": "Castlemont Elementary School",
+      "address": "3040 E Payne Ave, San Jose, CA",
+      "coordinates": [
+        -121.946692,
+        37.300944
+      ]
+    },
+    {
+      "id": "stop-7",
+      "order": 7,
+      "label": "Monroe Middle School",
+      "address": "1055 S Monroe St, San Jose, CA",
+      "coordinates": [
+        -121.944348,
+        37.30767
+      ]
+    },
+    {
+      "id": "stop-8",
+      "order": 8,
+      "label": "Frank M. Santana Park",
+      "address": "Tisch Way, San Jose, CA",
+      "coordinates": [
+        -121.944468,
+        37.317825
+      ]
+    }
+  ]
+}

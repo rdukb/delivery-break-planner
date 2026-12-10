@@ -1,0 +1,1170 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import maplibregl from "maplibre-gl";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Compass,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
+import type {
+  BaselineLegRoute,
+  BreakInsertionSelection,
+  EvaluatedCandidate,
+  FixedStop,
+  LegIndex,
+} from "@/types/planner";
+import { formatAddedDrive, getActiveBreakWarning } from "@/lib/evaluator";
+import {
+  formatBreakConstraintWarning,
+  formatBreakTimeLeftCompact,
+} from "@/lib/timeFormatting";
+import type {
+  ProposedReplacementPreview,
+  ProposedSkipPreview,
+} from "@/lib/workspaceUi";
+
+const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
+
+const CARTO_POSITRON_FALLBACK_STYLE: maplibregl.StyleSpecification = {
+  version: 8,
+  sources: {
+    "carto-positron": {
+      type: "raster",
+      tiles: [
+        "https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
+        "https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
+        "https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",
+      ],
+      tileSize: 256,
+      attribution:
+        "&copy; OpenStreetMap contributors &copy; CARTO",
+    },
+  },
+  layers: [
+    {
+      id: "carto-positron-layer",
+      type: "raster",
+      source: "carto-positron",
+      minzoom: 0,
+      maxzoom: 20,
+    },
+  ],
+};
+
+function fitStatusColor(status: string): string {
+  switch (status) {
+    case "fits":
+      return "#059669";
+    case "tight":
+      return "#d97706";
+    case "over_budget":
+      return "#94a3b8";
+    default:
+      return "#64748b";
+  }
+}
+
+interface RouteMapProps {
+  routeKey: string;
+  stops: readonly FixedStop[];
+  baselineLegs: readonly BaselineLegRoute[];
+  candidates: readonly EvaluatedCandidate[];
+  previewBreak: BreakInsertionSelection | null;
+  addedBreak: BreakInsertionSelection | null;
+  recheckNote?: string | null;
+  replacedStopIndex?: number | null;
+  skippedStopIndex?: number | null;
+  liveRecalcLegIndices?: readonly LegIndex[] | null;
+  liveRecalcLegendLabel?: string | null;
+  proposedReplacement?: ProposedReplacementPreview | null;
+  proposedSkip?: ProposedSkipPreview | null;
+  minStopMin: number;
+  selectedCandidateId: string | null;
+  onSelectCandidateFromMap: (candidateId: string) => void;
+  onAddPreviewBreak: () => void;
+  onDismissPreview: () => void;
+  onRemoveAddedBreak: () => void;
+}
+
+export function RouteMap({
+  routeKey,
+  stops,
+  baselineLegs,
+  candidates,
+  previewBreak,
+  addedBreak,
+  recheckNote,
+  replacedStopIndex,
+  skippedStopIndex,
+  liveRecalcLegIndices,
+  liveRecalcLegendLabel,
+  proposedReplacement,
+  proposedSkip,
+  minStopMin,
+  selectedCandidateId,
+  onSelectCandidateFromMap,
+  onAddPreviewBreak,
+  onDismissPreview,
+  onRemoveAddedBreak,
+}: RouteMapProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const stopMarkersRef = useRef<maplibregl.Marker[]>([]);
+  const breakMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const proposedMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const fallbackAppliedRef = useRef(false);
+  const [mapReady, setMapReady] = useState(false);
+
+  const onSelectCandidateRef = useRef(onSelectCandidateFromMap);
+  onSelectCandidateRef.current = onSelectCandidateFromMap;
+
+  const fitRouteBounds = () => {
+    const map = mapRef.current;
+    if (!map || stops.length === 0) return;
+
+    const bounds = new maplibregl.LngLatBounds();
+    for (const stop of stops) {
+      bounds.extend(stop.coordinates);
+    }
+    for (const leg of baselineLegs) {
+      for (const coord of leg.geometry.coordinates) {
+        bounds.extend(coord);
+      }
+    }
+    if (!bounds.isEmpty()) {
+      map.fitBounds(bounds, {
+        padding: { top: 136, right: 64, bottom: 96, left: 64 },
+        maxZoom: 14.6,
+        duration: 450,
+      });
+    }
+  };
+
+  // Initialize MapLibre instance
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = new maplibregl.Map({
+      container: containerRef.current,
+      style: OPENFREEMAP_STYLE,
+      center: [-121.9545, 37.308],
+      zoom: 13.2,
+      attributionControl: { compact: true },
+    });
+
+    map.addControl(
+      new maplibregl.NavigationControl({ showCompass: false }),
+      "bottom-right"
+    );
+
+    const ensureCustomSourcesAndLayers = () => {
+      if (!map.getSource("baseline-legs")) {
+        map.addSource("baseline-legs", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+      }
+      if (!map.getSource("ghost-leg")) {
+        map.addSource("ghost-leg", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+      }
+      if (!map.getSource("added-detour")) {
+        map.addSource("added-detour", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+      }
+      if (!map.getSource("preview-detour")) {
+        map.addSource("preview-detour", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+      }
+      if (!map.getSource("candidate-points")) {
+        map.addSource("candidate-points", {
+          type: "geojson",
+          data: { type: "FeatureCollection", features: [] },
+        });
+      }
+
+      // Baseline active legs
+      if (!map.getLayer("baseline-legs-casing")) {
+        map.addLayer({
+          id: "baseline-legs-casing",
+          type: "line",
+          source: "baseline-legs",
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": "#ffffff",
+            "line-width": 7,
+            "line-opacity": ["case", ["==", ["get", "dimmed"], true], 0.35, 0.85],
+          },
+        });
+      }
+
+      if (!map.getLayer("baseline-legs-line")) {
+        map.addLayer({
+          id: "baseline-legs-line",
+          type: "line",
+          source: "baseline-legs",
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": [
+              "case",
+              ["==", ["get", "recalculated"], true],
+              "#4f46e5",
+              "#2563eb",
+            ],
+            "line-width": [
+              "case",
+              ["==", ["get", "recalculated"], true],
+              5,
+              4.2,
+            ],
+            "line-opacity": ["case", ["==", ["get", "dimmed"], true], 0.28, 0.92],
+          },
+        });
+      }
+
+      // Ghost baseline leg being replaced by preview or added detour
+      if (!map.getLayer("ghost-leg-line")) {
+        map.addLayer({
+          id: "ghost-leg-line",
+          type: "line",
+          source: "ghost-leg",
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": "#64748b",
+            "line-width": 3,
+            "line-dasharray": [2, 2],
+            "line-opacity": 0.65,
+          },
+        });
+      }
+
+      // Committed / Added Break Detour (solid emerald)
+      if (!map.getLayer("added-detour-casing")) {
+        map.addLayer({
+          id: "added-detour-casing",
+          type: "line",
+          source: "added-detour",
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": "#ffffff",
+            "line-width": 8.5,
+            "line-opacity": 0.95,
+          },
+        });
+      }
+      if (!map.getLayer("added-detour-line")) {
+        map.addLayer({
+          id: "added-detour-line",
+          type: "line",
+          source: "added-detour",
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": ["coalesce", ["get", "lineColor"], "#059669"],
+            "line-width": 5,
+            "line-opacity": 0.98,
+          },
+        });
+      }
+
+      // Previewed Break Detour (bold dashed violet over amber halo)
+      if (!map.getLayer("preview-detour-halo")) {
+        map.addLayer({
+          id: "preview-detour-halo",
+          type: "line",
+          source: "preview-detour",
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": "#f59e0b",
+            "line-width": 8,
+            "line-opacity": 0.28,
+          },
+        });
+      }
+      if (!map.getLayer("preview-detour-line")) {
+        map.addLayer({
+          id: "preview-detour-line",
+          type: "line",
+          source: "preview-detour",
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": "#7c3aed",
+            "line-width": 4.5,
+            "line-dasharray": [2.2, 1.5],
+            "line-opacity": 0.98,
+          },
+        });
+      }
+
+      // Candidate Pins
+      if (!map.getLayer("candidate-circles")) {
+        map.addLayer({
+          id: "candidate-circles",
+          type: "circle",
+          source: "candidate-points",
+          paint: {
+            "circle-radius": [
+              "case",
+              ["==", ["get", "selected"], true],
+              9.5,
+              ["==", ["get", "fitStatus"], "fits"],
+              6.5,
+              5.5,
+            ],
+            "circle-color": ["get", "color"],
+            "circle-stroke-color": [
+              "case",
+              ["==", ["get", "selected"], true],
+              "#0f172a",
+              "#ffffff",
+            ],
+            "circle-stroke-width": [
+              "case",
+              ["==", ["get", "selected"], true],
+              3,
+              2,
+            ],
+            "circle-opacity": [
+              "case",
+              ["==", ["get", "selected"], true],
+              1,
+              ["==", ["get", "fitStatus"], "over_budget"],
+              0.72,
+              0.94,
+            ],
+          },
+        });
+      }
+
+      setMapReady(true);
+    };
+
+    const popup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 12,
+    });
+
+    map.on("style.load", () => {
+      ensureCustomSourcesAndLayers();
+      fitRouteBounds();
+    });
+
+    map.on("error", (e) => {
+      // Fallback cleanly to Carto Positron raster if OpenFreeMap style fails to load
+      if (!fallbackAppliedRef.current && !map.isStyleLoaded()) {
+        fallbackAppliedRef.current = true;
+        console.warn("Map style error, falling back to Carto Positron:", e.error);
+        map.setStyle(CARTO_POSITRON_FALLBACK_STYLE);
+      }
+    });
+
+    map.on("mouseenter", "candidate-circles", (e) => {
+      map.getCanvas().style.cursor = "pointer";
+      const feature = e.features?.[0];
+      if (!feature || feature.geometry.type !== "Point") return;
+      const coords = feature.geometry.coordinates as [number, number];
+      const props = feature.properties ?? {};
+      const html = `
+        <div style="font-size:12px;line-height:1.35;color:#0f172a;">
+          <div style="font-weight:700;">${String(props.name ?? "")}</div>
+          <div style="font-size:11px;color:#475569;margin-top:2px;">
+            ${String(props.summary ?? "")}
+          </div>
+        </div>
+      `;
+      popup.setLngLat(coords).setHTML(html).addTo(map);
+    });
+
+    map.on("mouseleave", "candidate-circles", () => {
+      map.getCanvas().style.cursor = "";
+      popup.remove();
+    });
+
+    map.on("click", "candidate-circles", (e) => {
+      const feature = e.features?.[0];
+      const id = feature?.properties?.id;
+      if (typeof id === "string") {
+        onSelectCandidateRef.current(id);
+      }
+    });
+
+    mapRef.current = map;
+
+    return () => {
+      popup.remove();
+      stopMarkersRef.current.forEach((m) => m.remove());
+      stopMarkersRef.current = [];
+      breakMarkerRef.current?.remove();
+      breakMarkerRef.current = null;
+      proposedMarkerRef.current?.remove();
+      proposedMarkerRef.current = null;
+      map.remove();
+      mapRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Update fixed stop markers (S, 1..N)
+  // - Standard numbered stop pins stay consistent across baseline & post-Apply replacement.
+  // - Skipped stop renders as a muted/dimmed ghost marker ("6 (Skipped)") clearly off the active route.
+  // - Pre-Apply previews highlight the target stop ("Replacing Stop X" or "Skipping Stop X") and adjacent bridge stops.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    stopMarkersRef.current.forEach((m) => m.remove());
+    stopMarkersRef.current = [];
+
+    for (let idx = 0; idx < stops.length; idx++) {
+      const stop = stops[idx];
+      const isStart = stop.role === "start";
+      const isReplaced = replacedStopIndex === idx;
+      const isSkipped = skippedStopIndex === idx;
+      const isPendingReplacement =
+        proposedReplacement?.targetStopIndex === idx;
+      const isPendingSkip = proposedSkip?.skippedStopIndex === idx;
+      const isPendingBridgeAnchor =
+        proposedSkip !== null &&
+        proposedSkip !== undefined &&
+        (proposedSkip.prevStopIndex === idx ||
+          proposedSkip.nextStopIndex === idx);
+
+      const wrapper = document.createElement("div");
+      wrapper.style.display = "flex";
+      wrapper.style.flexDirection = "column";
+      wrapper.style.alignItems = "center";
+      wrapper.style.pointerEvents = "auto";
+
+      const el = document.createElement("div");
+      el.className = "fixed-stop-marker";
+      el.dataset.stopCode = stop.code;
+      if (isSkipped) {
+        el.dataset.skippedStopMarker = stop.code;
+      }
+      el.style.width = isSkipped ? "24px" : "28px";
+      el.style.height = isSkipped ? "24px" : "28px";
+      el.style.borderRadius = "9999px";
+      el.style.display = "flex";
+      el.style.alignItems = "center";
+      el.style.justifyContent = "center";
+      el.style.fontWeight = "800";
+      el.style.fontSize = stop.code.length > 1 ? "11px" : "12px";
+      el.style.color = isSkipped ? "#475569" : "#ffffff";
+      el.style.backgroundColor = isSkipped
+        ? "rgba(226, 232, 240, 0.92)"
+        : isStart
+          ? "#0f172a"
+          : "#1d4ed8";
+      el.style.border = isPendingSkip
+        ? "3px dashed #e11d48"
+        : isPendingReplacement
+          ? "3px solid #f59e0b"
+          : isPendingBridgeAnchor
+            ? "3px solid #4f46e5"
+            : isSkipped
+              ? "2px dashed #64748b"
+              : "2.5px solid #ffffff";
+      el.style.boxShadow = isPendingSkip
+        ? "0 0 0 4px rgba(225, 29, 72, 0.28), 0 3px 10px rgba(15, 23, 42, 0.35)"
+        : isPendingReplacement
+          ? "0 0 0 4px rgba(245, 158, 11, 0.35), 0 3px 10px rgba(15, 23, 42, 0.35)"
+          : isPendingBridgeAnchor
+            ? "0 0 0 4px rgba(79, 70, 229, 0.28), 0 3px 10px rgba(15, 23, 42, 0.3)"
+            : isSkipped
+              ? "0 1px 4px rgba(15, 23, 42, 0.2)"
+              : "0 2px 8px rgba(15, 23, 42, 0.35)";
+      el.style.opacity = isSkipped ? "0.72" : "1";
+      el.style.textDecoration = isSkipped ? "line-through" : "none";
+      el.style.cursor = "default";
+      el.textContent = stop.code;
+      wrapper.appendChild(el);
+
+      const hasBottomTag = isPendingReplacement || isPendingSkip || isSkipped;
+
+      if (isPendingReplacement) {
+        const tag = document.createElement("div");
+        tag.dataset.replacingStopBadge = stop.code;
+        tag.style.marginTop = "4px";
+        tag.style.padding = "2px 7px";
+        tag.style.borderRadius = "9999px";
+        tag.style.backgroundColor = "#fef3c7";
+        tag.style.border = "1.5px solid #d97706";
+        tag.style.color = "#78350f";
+        tag.style.fontSize = "10px";
+        tag.style.fontWeight = "700";
+        tag.style.whiteSpace = "nowrap";
+        tag.style.boxShadow = "0 2px 6px rgba(15, 23, 42, 0.18)";
+        tag.textContent = `Replacing Stop ${stop.code}`;
+        wrapper.appendChild(tag);
+      } else if (isPendingSkip) {
+        const tag = document.createElement("div");
+        tag.dataset.skippingStopBadge = stop.code;
+        tag.style.marginTop = "4px";
+        tag.style.padding = "2px 8px";
+        tag.style.borderRadius = "9999px";
+        tag.style.backgroundColor = "#ffe4e6";
+        tag.style.border = "1.5px solid #e11d48";
+        tag.style.color = "#881337";
+        tag.style.fontSize = "10px";
+        tag.style.fontWeight = "700";
+        tag.style.whiteSpace = "nowrap";
+        tag.style.boxShadow = "0 2px 6px rgba(15, 23, 42, 0.2)";
+        tag.textContent = `Skipping Stop ${stop.code}`;
+        wrapper.appendChild(tag);
+      } else if (isSkipped) {
+        const tag = document.createElement("div");
+        tag.dataset.skippedStopBadge = stop.code;
+        tag.style.marginTop = "3px";
+        tag.style.padding = "1px 6px";
+        tag.style.borderRadius = "9999px";
+        tag.style.backgroundColor = "rgba(241, 245, 249, 0.95)";
+        tag.style.border = "1px dashed #64748b";
+        tag.style.color = "#475569";
+        tag.style.fontSize = "9px";
+        tag.style.fontWeight = "700";
+        tag.style.whiteSpace = "nowrap";
+        tag.textContent = `${stop.code} (Skipped)`;
+        wrapper.appendChild(tag);
+      }
+
+      const tooltip = new maplibregl.Popup({
+        closeButton: false,
+        closeOnClick: false,
+        offset: 16,
+      }).setHTML(
+        `<div style="font-size:12px;color:#0f172a;">
+          <div style="font-weight:700;">${
+            isStart
+              ? "Start (S)"
+              : isSkipped
+                ? `Stop ${stop.code} (Skipped)`
+                : isReplaced
+                  ? `Stop ${stop.code} (Replaced · Live OSRM)`
+                  : `Fixed Stop ${stop.code}`
+          }: ${stop.shortName}</div>
+          <div style="font-size:11px;color:#475569;margin-top:2px;">${
+            stop.address
+          }</div>
+        </div>`
+      );
+
+      const marker = new maplibregl.Marker({
+        element: wrapper,
+        anchor: hasBottomTag ? "top" : "center",
+        offset: hasBottomTag ? [0, isSkipped ? -12 : -14] : [0, 0],
+      })
+        .setLngLat(stop.coordinates)
+        .addTo(map);
+
+      el.addEventListener("mouseenter", () => {
+        tooltip.setLngLat(stop.coordinates).addTo(map);
+      });
+      el.addEventListener("mouseleave", () => {
+        tooltip.remove();
+      });
+
+      stopMarkersRef.current.push(marker);
+    }
+  }, [
+    stops,
+    replacedStopIndex,
+    skippedStopIndex,
+    proposedReplacement,
+    proposedSkip,
+    mapReady,
+  ]);
+
+  // Pre-Apply Skip Preview Auto-Fit (ZERO route changes, ZERO OSRM calls)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !proposedSkip) return;
+
+    const currentBounds = map.getBounds();
+    const west = currentBounds.getWest();
+    const east = currentBounds.getEast();
+    const south = currentBounds.getSouth();
+    const north = currentBounds.getNorth();
+    const lonPad = (east - west) * 0.14;
+    const latPad = (north - south) * 0.16;
+
+    const isComfortablyVisible = ([lon, lat]: [number, number]) =>
+      lon >= west + lonPad &&
+      lon <= east - lonPad &&
+      lat >= south + latPad &&
+      lat <= north - latPad;
+
+    const points = [
+      proposedSkip.prevStop.coordinates,
+      proposedSkip.skippedStop.coordinates,
+      proposedSkip.nextStop.coordinates,
+    ];
+
+    if (points.some((pt) => !isComfortablyVisible(pt))) {
+      const fit = new maplibregl.LngLatBounds();
+      for (const pt of points) {
+        fit.extend(pt);
+      }
+      map.fitBounds(fit, {
+        padding: { top: 140, right: 120, bottom: 110, left: 120 },
+        maxZoom: 14.3,
+        duration: 500,
+      });
+    }
+  }, [proposedSkip, mapReady]);
+
+  // Pre-Apply Proposed Replacement Pin & Auto-Fit (ZERO route changes, ZERO OSRM calls)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+
+    proposedMarkerRef.current?.remove();
+    proposedMarkerRef.current = null;
+
+    if (!proposedReplacement) return;
+
+    const { targetStop, landmark } = proposedReplacement;
+
+    const container = document.createElement("div");
+    container.dataset.proposedReplacementPin = landmark.id;
+    container.style.display = "flex";
+    container.style.flexDirection = "column";
+    container.style.alignItems = "center";
+    container.style.pointerEvents = "none";
+
+    // Clearly labeled pill anchored right above the proposed pin
+    const label = document.createElement("div");
+    label.style.marginBottom = "5px";
+    label.style.padding = "3px 9px";
+    label.style.borderRadius = "9999px";
+    label.style.backgroundColor = "#312e81";
+    label.style.color = "#ffffff";
+    label.style.border = "1.5px dashed #fbbf24";
+    label.style.fontSize = "11px";
+    label.style.fontWeight = "700";
+    label.style.whiteSpace = "nowrap";
+    label.style.boxShadow = "0 4px 12px rgba(15, 23, 42, 0.28)";
+    label.textContent = `Proposed replacement · ${landmark.shortName}`;
+    container.appendChild(label);
+
+    // Distinct dashed double-ring target pin (cannot be confused with numbered stops or break dots)
+    const pinOuter = document.createElement("div");
+    pinOuter.style.width = "30px";
+    pinOuter.style.height = "30px";
+    pinOuter.style.borderRadius = "9999px";
+    pinOuter.style.backgroundColor = "rgba(255, 255, 255, 0.96)";
+    pinOuter.style.border = "2.5px dashed #d97706";
+    pinOuter.style.display = "flex";
+    pinOuter.style.alignItems = "center";
+    pinOuter.style.justifyContent = "center";
+    pinOuter.style.boxShadow =
+      "0 0 0 4px rgba(79, 70, 229, 0.24), 0 4px 12px rgba(15, 23, 42, 0.3)";
+
+    const pinInner = document.createElement("div");
+    pinInner.style.width = "12px";
+    pinInner.style.height = "12px";
+    pinInner.style.borderRadius = "9999px";
+    pinInner.style.backgroundColor = "#4f46e5";
+    pinInner.style.border = "2px solid #ffffff";
+    pinOuter.appendChild(pinInner);
+    container.appendChild(pinOuter);
+
+    proposedMarkerRef.current = new maplibregl.Marker({
+      element: container,
+      anchor: "bottom",
+      offset: [0, 15],
+    })
+      .setLngLat(landmark.coordinates)
+      .addTo(map);
+
+    // Bring both the original stop and proposed replacement comfortably into view if needed
+    const currentBounds = map.getBounds();
+    const west = currentBounds.getWest();
+    const east = currentBounds.getEast();
+    const south = currentBounds.getSouth();
+    const north = currentBounds.getNorth();
+    const lonPad = (east - west) * 0.14;
+    const latPad = (north - south) * 0.16;
+
+    const isComfortablyVisible = ([lon, lat]: [number, number]) =>
+      lon >= west + lonPad &&
+      lon <= east - lonPad &&
+      lat >= south + latPad &&
+      lat <= north - latPad;
+
+    if (
+      !isComfortablyVisible(targetStop.coordinates) ||
+      !isComfortablyVisible(landmark.coordinates)
+    ) {
+      const fit = new maplibregl.LngLatBounds();
+      fit.extend(targetStop.coordinates);
+      fit.extend(landmark.coordinates);
+      map.fitBounds(fit, {
+        padding: { top: 140, right: 120, bottom: 110, left: 120 },
+        maxZoom: 14.3,
+        duration: 500,
+      });
+    }
+  }, [proposedReplacement, mapReady]);
+
+  // Auto-fit bounds smoothly whenever the active preset or imported route changes
+  useEffect(() => {
+    if (!mapReady) return;
+    fitRouteBounds();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey, mapReady]);
+
+  // On larger routes (e.g. 10 stops), gently frame the previewed leg + break stop for clarity
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !previewBreak?.geometry) return;
+    if (baselineLegs.length <= 4) return;
+
+    const bounds = new maplibregl.LngLatBounds();
+    for (const coord of previewBreak.geometry.coordinates) {
+      bounds.extend(coord);
+    }
+    const baseLeg = baselineLegs.find(
+      (b) => b.legIndex === previewBreak.legIndex
+    );
+    if (baseLeg) {
+      for (const coord of baseLeg.geometry.coordinates) {
+        bounds.extend(coord);
+      }
+    }
+    if (!bounds.isEmpty()) {
+      map.fitBounds(bounds, {
+        padding: { top: 120, right: 90, bottom: 110, left: 90 },
+        maxZoom: 14.3,
+        duration: 450,
+      });
+    }
+  }, [previewBreak, baselineLegs, mapReady]);
+
+  // Update GeoJSON sources for baseline, ghost, preview, added, and candidate pins
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !map.getSource("baseline-legs")) return;
+
+    const replacedLegs = new Set<LegIndex>();
+    if (previewBreak?.geometry) {
+      replacedLegs.add(previewBreak.legIndex);
+    }
+    if (addedBreak?.geometry) {
+      replacedLegs.add(addedBreak.legIndex);
+    }
+
+    const isPreviewActive = Boolean(previewBreak?.geometry);
+
+    // 1. Baseline legs (exclude legs currently replaced by preview/added; dim unchanged during preview)
+    const changedSet = new Set<number>(liveRecalcLegIndices ?? []);
+    const baselineFeatures = baselineLegs
+      .filter((leg) => !replacedLegs.has(leg.legIndex))
+      .map((leg) => ({
+        type: "Feature" as const,
+        properties: {
+          legIndex: leg.legIndex,
+          dimmed: isPreviewActive,
+          recalculated: changedSet.has(leg.legIndex),
+        },
+        geometry: leg.geometry,
+      }));
+
+    (map.getSource("baseline-legs") as maplibregl.GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: baselineFeatures,
+    });
+
+    // 2. Ghost line for the original baseline leg being modified
+    const ghostFeatures = baselineLegs
+      .filter((leg) => replacedLegs.has(leg.legIndex))
+      .map((leg) => ({
+        type: "Feature" as const,
+        properties: { legIndex: leg.legIndex },
+        geometry: leg.geometry,
+      }));
+
+    (map.getSource("ghost-leg") as maplibregl.GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: ghostFeatures,
+    });
+
+    // 3. Added break solid route (emerald when Fits budget, amber when Tight, rose when Over budget)
+    const addedLineColor =
+      addedBreak?.fitStatus === "over_budget"
+        ? "#e11d48"
+        : addedBreak?.fitStatus === "tight"
+          ? "#d97706"
+          : "#059669";
+
+    const addedFeatures =
+      addedBreak?.geometry &&
+      (!previewBreak || previewBreak.legIndex !== addedBreak.legIndex)
+        ? [
+            {
+              type: "Feature" as const,
+              properties: {
+                placeId: addedBreak.placeId,
+                lineColor: addedLineColor,
+              },
+              geometry: addedBreak.geometry,
+            },
+          ]
+        : [];
+
+    (map.getSource("added-detour") as maplibregl.GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: addedFeatures,
+    });
+
+    // 4. Preview break dashed violet route
+    const previewFeatures = previewBreak?.geometry
+      ? [
+          {
+            type: "Feature" as const,
+            properties: { placeId: previewBreak.placeId },
+            geometry: previewBreak.geometry,
+          },
+        ]
+      : [];
+
+    (map.getSource("preview-detour") as maplibregl.GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: previewFeatures,
+    });
+
+    // 5. Candidate Pins
+    const candidateFeatures = candidates.map((c) => ({
+      type: "Feature" as const,
+      properties: {
+        id: c.place.id,
+        name: c.place.name,
+        fitStatus: c.fitStatus,
+        selected:
+          c.place.id === selectedCandidateId ||
+          c.place.id === previewBreak?.placeId ||
+          c.place.id === addedBreak?.placeId,
+        color: fitStatusColor(c.fitStatus),
+        summary: c.selectedLeg.routeAvailable
+          ? `Leg ${c.selectedLeg.legIndex} · ${formatAddedDrive(
+              c.addedDriveSec
+            )} drive · ${formatBreakTimeLeftCompact(
+              c.timeLeftSec,
+              minStopMin * 60
+            )}`
+          : "Route unavailable",
+      },
+      geometry: {
+        type: "Point" as const,
+        coordinates: c.place.coordinates,
+      },
+    }));
+
+    (map.getSource("candidate-points") as maplibregl.GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: candidateFeatures,
+    });
+
+    // 6. Distinct Break Marker ("B" for Added, or "P" ring for Preview)
+    breakMarkerRef.current?.remove();
+    breakMarkerRef.current = null;
+
+    const highlightedBreak = previewBreak ?? addedBreak;
+    if (highlightedBreak) {
+      const targetCandidate = candidates.find(
+        (c) => c.place.id === highlightedBreak.placeId
+      );
+      if (targetCandidate) {
+        const isCommittedMarker =
+          Boolean(addedBreak) &&
+          addedBreak?.placeId === highlightedBreak.placeId &&
+          !previewBreak;
+        const el = document.createElement("div");
+        el.style.width = "30px";
+        el.style.height = "30px";
+        el.style.borderRadius = "9999px";
+        el.style.display = "flex";
+        el.style.alignItems = "center";
+        el.style.justifyContent = "center";
+        el.style.fontWeight = "800";
+        el.style.fontSize = "12px";
+        el.style.color = "#ffffff";
+        el.style.backgroundColor = isCommittedMarker
+          ? addedBreak?.fitStatus === "over_budget"
+            ? "#e11d48"
+            : addedBreak?.fitStatus === "tight"
+              ? "#d97706"
+              : "#059669"
+          : "#7c3aed";
+        el.style.border = isCommittedMarker
+          ? "3px solid #ffffff"
+          : "3px solid #fef3c7";
+        el.style.boxShadow = "0 3px 10px rgba(15, 23, 42, 0.35)";
+        el.textContent = "B";
+
+        breakMarkerRef.current = new maplibregl.Marker({ element: el })
+          .setLngLat(targetCandidate.place.coordinates)
+          .addTo(map);
+      }
+    }
+  }, [
+    baselineLegs,
+    candidates,
+    previewBreak,
+    addedBreak,
+    liveRecalcLegIndices,
+    minStopMin,
+    selectedCandidateId,
+    mapReady,
+  ]);
+
+  const previewTimeLeftCompact =
+    previewBreak?.timeLeftSec !== null && previewBreak?.timeLeftSec !== undefined
+      ? formatBreakTimeLeftCompact(previewBreak.timeLeftSec, minStopMin * 60)
+      : null;
+  const previewWarning = previewBreak
+    ? formatBreakConstraintWarning(
+        previewBreak.fitStatus,
+        previewBreak.timeLeftSec,
+        minStopMin * 60
+      )
+    : null;
+
+  return (
+    <div className="relative flex-1 min-h-[380px] bg-slate-100">
+      <div
+        ref={containerRef}
+        className="h-full w-full"
+        role="region"
+        aria-label="Interactive delivery route and break candidate map"
+      />
+
+      {/* Top-Center Floating Route State Banner (Previewing OR Added) */}
+      {previewBreak ? (
+        <div className="pointer-events-auto absolute top-3 left-1/2 z-10 -translate-x-1/2 max-w-[92%]">
+          <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-amber-300 bg-white/95 px-3.5 py-2 shadow-lg backdrop-blur-xs">
+            <span className="inline-flex items-center rounded-md bg-violet-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+              Previewing
+            </span>
+            <div className="text-xs text-slate-900">
+              <div>
+                <strong className="font-bold">{previewBreak.placeName}</strong>
+                <span className="mx-1.5 text-slate-300">·</span>
+                <span className="font-semibold text-violet-800 tabular-nums">
+                  {formatAddedDrive(previewBreak.addedDriveSec)} drive
+                </span>
+                {previewTimeLeftCompact && (
+                  <>
+                    <span className="mx-1.5 text-slate-300">·</span>
+                    <span className="font-semibold text-slate-700 tabular-nums">
+                      {previewTimeLeftCompact}
+                    </span>
+                  </>
+                )}
+                <span className="mx-1.5 text-slate-300">·</span>
+                <span className="text-slate-600">
+                  Leg {previewBreak.legIndex}
+                </span>
+              </div>
+              {previewWarning && (
+                <div
+                  className={`mt-0.5 text-[11px] font-semibold tabular-nums ${
+                    previewBreak.fitStatus === "over_budget"
+                      ? "text-rose-700"
+                      : "text-amber-800"
+                  }`}
+                >
+                  {previewWarning}
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 ml-auto">
+              <button
+                type="button"
+                disabled={!previewBreak.geometry}
+                onClick={onAddPreviewBreak}
+                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add Break
+              </button>
+              <button
+                type="button"
+                onClick={onDismissPreview}
+                className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                Dismiss
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : addedBreak ? (
+        (() => {
+          const warning = getActiveBreakWarning(
+            addedBreak.fitStatus,
+            addedBreak.timeLeftSec,
+            minStopMin * 60
+          );
+          const isOver = addedBreak.fitStatus === "over_budget";
+          const isTight = addedBreak.fitStatus === "tight";
+          const isUnavailable = addedBreak.fitStatus === "route_unavailable";
+          const addedTimeLeftCompact =
+            addedBreak.timeLeftSec !== null
+              ? formatBreakTimeLeftCompact(
+                  addedBreak.timeLeftSec,
+                  minStopMin * 60
+                )
+              : null;
+
+          const containerClasses = isOver
+            ? "border-rose-400 bg-rose-950/95 text-white"
+            : isTight
+              ? "border-amber-400 bg-amber-950/95 text-white"
+              : isUnavailable
+                ? "border-slate-400 bg-slate-900/95 text-white"
+                : "border-emerald-400 bg-emerald-950/95 text-white";
+
+          const badgeClasses = isOver
+            ? "bg-rose-500 text-white"
+            : isTight
+              ? "bg-amber-400 text-amber-950"
+              : isUnavailable
+                ? "bg-slate-400 text-slate-950"
+                : "bg-emerald-500 text-emerald-950";
+
+          const badgeText = isOver
+            ? "Break Added · Over Budget"
+            : isTight
+              ? "Break Added · Tight"
+              : isUnavailable
+                ? "Break Added · Route Unavailable"
+                : "Break Added";
+
+          return (
+            <div className="pointer-events-auto absolute top-3 left-1/2 z-10 -translate-x-1/2 max-w-[92%]">
+              <div
+                role={warning ? "status" : undefined}
+                className={`flex flex-wrap items-center gap-2.5 rounded-xl border px-3.5 py-2 shadow-lg backdrop-blur-xs ${containerClasses}`}
+              >
+                <span
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${badgeClasses}`}
+                >
+                  {warning ? (
+                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  {badgeText}
+                </span>
+                <div className="text-xs">
+                  <strong className="font-bold">{addedBreak.placeName}</strong>
+                  <span className="mx-1.5 opacity-50">·</span>
+                  <span className="tabular-nums">
+                    Leg {addedBreak.legIndex} (
+                    {formatAddedDrive(addedBreak.addedDriveSec)} drive
+                    {addedTimeLeftCompact ? ` · ${addedTimeLeftCompact}` : ""})
+                  </span>
+                  {recheckNote && (
+                    <div className="mt-0.5 text-[11px] font-semibold text-indigo-200">
+                      {recheckNote}
+                    </div>
+                  )}
+                  {warning && (
+                    <div
+                      className={`mt-0.5 text-[11px] font-semibold ${
+                        isOver ? "text-rose-200" : "text-amber-200"
+                      }`}
+                    >
+                      {warning}
+                    </div>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={onRemoveAddedBreak}
+                  className="ml-auto inline-flex items-center gap-1 rounded-md bg-white/15 px-2 py-1 text-xs font-semibold text-white hover:bg-rose-600 transition-colors"
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                  Remove
+                </button>
+              </div>
+            </div>
+          );
+        })()
+      ) : null}
+
+      {/* Top-Right Reset View Button */}
+      <button
+        type="button"
+        onClick={fitRouteBounds}
+        aria-label="Reset map view to fit all fixed delivery stops"
+        className="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs hover:bg-slate-50"
+      >
+        <Compass className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+        Fit Route
+      </button>
+
+      {/* Bottom-Left Compact Floating Legend */}
+      <aside
+        aria-label="Map legend"
+        className="absolute bottom-3 left-3 z-10 max-w-[calc(100%-96px)] rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-[11px] shadow-md backdrop-blur-xs"
+      >
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
+          <div className="flex items-center gap-1.5">
+            <span className="inline-block h-1 w-4 rounded bg-blue-600" aria-hidden="true" />
+            <span className="font-medium text-slate-700">Baseline</span>
+          </div>
+          {liveRecalcLegendLabel && (
+            <div className="flex items-center gap-1.5">
+              <span
+                className="inline-block h-1.5 w-4 rounded bg-indigo-600"
+                aria-hidden="true"
+              />
+              <span className="font-medium text-indigo-800">
+                {liveRecalcLegendLabel}
+              </span>
+            </div>
+          )}
+          <div className="flex items-center gap-1.5">
+            <span
+              className="inline-block h-0 w-4 border-t-2 border-dashed border-violet-600"
+              aria-hidden="true"
+            />
+            <span className="font-medium text-slate-700">Previewed Detour</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="inline-block h-1 w-4 rounded bg-emerald-600" aria-hidden="true" />
+            <span className="font-medium text-slate-700">Added Break</span>
+          </div>
+          <span className="text-slate-300 hidden sm:inline" aria-hidden="true">
+            |
+          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1 text-slate-700">
+              <span className="h-2.5 w-2.5 rounded-full bg-emerald-600 border border-white shadow-2xs" aria-hidden="true" />
+              Fits budget
+            </span>
+            <span className="inline-flex items-center gap-1 text-slate-700">
+              <span className="h-2.5 w-2.5 rounded-full bg-amber-500 border border-white shadow-2xs" aria-hidden="true" />
+              Tight
+            </span>
+            <span className="inline-flex items-center gap-1 text-slate-700">
+              <span className="h-2.5 w-2.5 rounded-full bg-slate-400 border border-white shadow-2xs" aria-hidden="true" />
+              Over Budget
+            </span>
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}
