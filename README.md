@@ -2,7 +2,7 @@
 
 **Delivery Break Planner** helps a delivery driver fit a single break stop into a fixed-order route without reordering deliveries, separating added driving time from actual stop time left. It also shows immediately whether that break still fits against the original finish target after dispatch skips or replaces a delivery stop mid-shift.
 
-**Open the live demo:** `[REPLACE_WITH_VERIFIED_SIGNED_OUT_VERCEL_URL]` *(placeholder — deploy and verify in a signed-out browser before submission; no installation or source ZIP is required to use the hosted demo).*
+**Open the live demo:** [https://routebreak.vercel.app/](https://routebreak.vercel.app/) *(no installation or source ZIP is required to use the hosted demo).*
 
 ---
 
