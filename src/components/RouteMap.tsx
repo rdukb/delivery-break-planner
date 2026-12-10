@@ -1114,10 +1114,11 @@ export function RouteMap({
         Fit Route
       </button>
 
-      {/* Bottom-Left Compact Floating Legend */}
+      {/* Bottom-Left Compact Floating Legend (positioned cleanly above bottom-right attribution bar & clear of zoom controls) */}
       <aside
         aria-label="Map legend"
-        className="absolute bottom-3 left-3 z-10 max-w-[calc(100%-96px)] rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-[11px] shadow-md backdrop-blur-xs"
+        data-testid="map-legend"
+        className="absolute bottom-11 left-3 z-10 max-w-[calc(100%-72px)] rounded-xl border border-slate-200/90 bg-white/95 px-3 py-2 text-[11px] shadow-md backdrop-blur-xs"
       >
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
           <div className="flex items-center gap-1.5">
