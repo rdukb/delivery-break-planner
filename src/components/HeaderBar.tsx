@@ -94,57 +94,73 @@ export function HeaderBar({
     <header className="shrink-0 border-b border-slate-200 bg-white px-3.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] z-20 space-y-1.5">
       {/* Row 1: Brand, Budget Controls & Active Break */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-        {/* Brand & Fixed Route Summary */}
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs">
-            <Coffee className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h1 className="text-sm font-bold tracking-tight text-slate-900 leading-none">
-                Delivery Break Planner
-              </h1>
-              <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-1.5 py-0.2 text-[10px] font-medium text-blue-800 font-mono">
-                Overture {overtureRelease}
-              </span>
+        {/* Brand, Primary Demo CTA & Fixed Route Summary */}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs">
+              <Coffee className="h-4 w-4" aria-hidden="true" />
             </div>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-600 tabular-nums">
-              <span className="inline-flex items-center gap-1 font-medium text-slate-800">
-                <Route
-                  className="h-3 w-3 text-blue-600"
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h1 className="text-sm font-bold tracking-tight text-slate-900 leading-none">
+                  Delivery Break Planner
+                </h1>
+                <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-1.5 py-0.2 text-[10px] font-medium text-blue-800 font-mono">
+                  Overture {overtureRelease}
+                </span>
+              </div>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-600 tabular-nums">
+                <span className="inline-flex items-center gap-1 font-medium text-slate-800">
+                  <Route
+                    className="h-3 w-3 text-blue-600"
+                    aria-hidden="true"
+                  />
+                  {deliveryStopCount} Fixed Stops
+                </span>
+                <span aria-hidden="true" className="text-slate-300">
+                  ·
+                </span>
+                <span>
+                  {activeDispatchEdit ? "Updated Drive: " : "Baseline Drive: "}
+                  <strong className="font-semibold text-slate-900">
+                    {baselineMins} min
+                  </strong>
+                  {activeDispatchEdit && (
+                    <span
+                      className={`ml-1 font-semibold ${
+                        editDeltaSec < 0 ? "text-emerald-700" : "text-indigo-700"
+                      }`}
+                    >
+                      ({formatSignedMinutes(editDeltaSec)})
+                    </span>
+                  )}
+                </span>
+                <span
                   aria-hidden="true"
-                />
-                {deliveryStopCount} Fixed Stops
-              </span>
-              <span aria-hidden="true" className="text-slate-300">
-                ·
-              </span>
-              <span>
-                {activeDispatchEdit ? "Updated Drive: " : "Baseline Drive: "}
-                <strong className="font-semibold text-slate-900">
-                  {baselineMins} min
-                </strong>
-                {activeDispatchEdit && (
-                  <span
-                    className={`ml-1 font-semibold ${
-                      editDeltaSec < 0 ? "text-emerald-700" : "text-indigo-700"
-                    }`}
-                  >
-                    ({formatSignedMinutes(editDeltaSec)})
-                  </span>
-                )}
-              </span>
-              <span
-                aria-hidden="true"
-                className="text-slate-300 hidden xl:inline"
-              >
-                ·
-              </span>
-              <span className="hidden xl:inline text-slate-500">
-                Campbell / West San Jose
-              </span>
-            </p>
+                  className="text-slate-300 hidden xl:inline"
+                >
+                  ·
+                </span>
+                <span className="hidden xl:inline text-slate-500">
+                  Campbell / West San Jose
+                </span>
+              </p>
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={onTrySample}
+            data-testid="try-sample-button"
+            title="Load the cached 10-stop route with 12 min slack, 10 min min stop, and Safeway (Leg 9) added"
+            className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 active:bg-indigo-800 transition-colors"
+          >
+            <Play
+              className="h-3 w-3 fill-current shrink-0"
+              aria-hidden="true"
+            />
+            Try the 30-second demo
+          </button>
         </div>
 
         {/* Controls: Schedule Slack + Min Stop Time */}
@@ -409,19 +425,6 @@ export function HeaderBar({
               <Download className="h-3 w-3 text-slate-500" aria-hidden="true" />
               Download 10-Stop JSON
             </a>
-            <button
-              type="button"
-              onClick={onTrySample}
-              data-testid="try-sample-button"
-              title="Load the cached 10-stop route with 12 min slack, 10 min min stop, and Safeway (Leg 9) added"
-              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-900 hover:bg-indigo-100 transition-colors"
-            >
-              <Play
-                className="h-2.5 w-2.5 fill-indigo-600 text-indigo-600"
-                aria-hidden="true"
-              />
-              Try a sample
-            </button>
 
             {importStatus ? (
               <span
