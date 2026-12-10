@@ -1,0 +1,218 @@
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { OVERTURE_COVERAGE_BBOX } from "@/data/itinerary";
+import { evaluateAllCandidates } from "@/lib/evaluator";
+import { loadAllRouteCaches } from "@/lib/routeCache";
+import {
+  isWithinCoverageBounds,
+  validateAndMatchImportedRoute,
+} from "@/lib/routeImport";
+import type { ExampleRouteJson } from "@/types/planner";
+
+const EXAMPLES_DIR = path.resolve(process.cwd(), "public/examples");
+const OVERTURE_GEOJSON_PATH = path.resolve(
+  process.cwd(),
+  "data/overture_places_campbell.geojson"
+);
+
+function loadOvertureIds(): Set<string> {
+  const raw = JSON.parse(
+    fs.readFileSync(OVERTURE_GEOJSON_PATH, "utf8")
+  ) as { features: Array<{ properties: { id: string } }> };
+  return new Set(raw.features.map((f) => f.properties.id));
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("Bundled sample route JSONs (8-stop, 10-stop, 12-stop)", () => {
+  const cases = [
+    {
+      file: "campbell-8-stop-easy-choice.json",
+      presetId: "campbell-8-easy-choice" as const,
+      expectedStops: 8,
+      expectedSlackMin: 15,
+      expectedMinStopMin: 8,
+    },
+    {
+      file: "campbell-10-stop-now-or-later.json",
+      presetId: "campbell-10-now-or-later" as const,
+      expectedStops: 10,
+      expectedSlackMin: 12,
+      expectedMinStopMin: 8,
+    },
+    {
+      file: "campbell-12-stop-no-good-fit.json",
+      presetId: "campbell-12-no-good-fit" as const,
+      expectedStops: 12,
+      expectedSlackMin: 11,
+      expectedMinStopMin: 10,
+    },
+  ];
+
+  it("all 3 JSONs have valid schema, exact stop counts/ordering, coordinates inside Overture bounds, and import offline with 0 fetch calls", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const bundledCaches = loadAllRouteCaches();
+    const realOvertureIds = loadOvertureIds();
+
+    for (const tc of cases) {
+      const filePath = path.join(EXAMPLES_DIR, tc.file);
+      const raw = fs.readFileSync(filePath, "utf8");
+      const parsed = JSON.parse(raw) as ExampleRouteJson;
+
+      expect(parsed.schemaVersion).toBe("1.0");
+      expect(parsed.format).toBe("delivery-break-planner-example-route");
+      expect(parsed.region).toBe("campbell-west-sj-overture-2026-11-18");
+      expect(parsed.presetId).toBe(tc.presetId);
+      expect(parsed.defaults.slackMinutes).toBe(tc.expectedSlackMin);
+      expect(parsed.defaults.minStopMinutes).toBe(tc.expectedMinStopMin);
+      expect(
+        isWithinCoverageBounds(parsed.start.coordinates, OVERTURE_COVERAGE_BBOX)
+      ).toBe(true);
+
+      expect(parsed.stops).toHaveLength(tc.expectedStops);
+      parsed.stops.forEach((stop, index) => {
+        expect(stop.order).toBe(index + 1);
+        expect(
+          isWithinCoverageBounds(stop.coordinates, OVERTURE_COVERAGE_BBOX)
+        ).toBe(true);
+      });
+
+      const imported = validateAndMatchImportedRoute(raw, bundledCaches);
+      expect(imported.ok).toBe(true);
+      if (!imported.ok) continue;
+
+      expect(imported.matchedPresetId).toBe(tc.presetId);
+      expect(imported.statusMessage).toContain("0 OSRM calls");
+      expect(imported.cache.stops).toHaveLength(tc.expectedStops + 1);
+      expect(imported.cache.baselineLegs).toHaveLength(tc.expectedStops);
+      expect(imported.cache.candidates.length).toBeGreaterThanOrEqual(15);
+
+      // Every candidate must be a real Overture GERS ID from the verified extract
+      for (const candidate of imported.cache.candidates) {
+        expect(realOvertureIds.has(candidate.place.id)).toBe(true);
+      }
+    }
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("8-stop easy choice: multiple breaks fit and the on-corridor stop leaves noticeably more time (>= 4 min) than another fitting stop", () => {
+    const raw = fs.readFileSync(
+      path.join(EXAMPLES_DIR, "campbell-8-stop-easy-choice.json"),
+      "utf8"
+    );
+    const imported = validateAndMatchImportedRoute(raw, loadAllRouteCaches());
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) return;
+
+    const evaluated = evaluateAllCandidates(
+      imported.cache.candidates,
+      imported.cache.baselineLegs,
+      imported.cache.legs,
+      {
+        slackBudgetSec: imported.route.defaults.slackMinutes * 60,
+        minStopSec: imported.route.defaults.minStopMinutes * 60,
+        needFilter: "coffee",
+        legFilter: "all",
+      }
+    );
+
+    const fitting = evaluated.filter((c) => c.fitStatus === "fits");
+    expect(fitting.length).toBeGreaterThanOrEqual(2);
+
+    const best = fitting[0];
+    const slowestFitting = fitting[fitting.length - 1];
+    expect(best.timeLeftSec).not.toBeNull();
+    expect(slowestFitting.timeLeftSec).not.toBeNull();
+
+    // Noticeably more time left at the better stop (>= 4 minutes difference)
+    const timeAdvantageSec =
+      (best.timeLeftSec as number) - (slowestFitting.timeLeftSec as number);
+    expect(timeAdvantageSec).toBeGreaterThanOrEqual(240);
+  });
+
+  it("10-stop stop now or later: an early-leg stop that looks close adds more driving, so waiting for a later leg is meaningfully better", () => {
+    const raw = fs.readFileSync(
+      path.join(EXAMPLES_DIR, "campbell-10-stop-now-or-later.json"),
+      "utf8"
+    );
+    const imported = validateAndMatchImportedRoute(raw, loadAllRouteCaches());
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) return;
+
+    const quickFood = evaluateAllCandidates(
+      imported.cache.candidates,
+      imported.cache.baselineLegs,
+      imported.cache.legs,
+      {
+        slackBudgetSec: imported.route.defaults.slackMinutes * 60,
+        minStopSec: imported.route.defaults.minStopMinutes * 60,
+        needFilter: "quick_food",
+        legFilter: "all",
+      }
+    );
+
+    // Early Leg 1 option (Lori's Diner): close crow-flies (~393 m) but adds ~4.9 min driving -> Tight
+    const earlyStop = quickFood.find(
+      (c) => c.place.name === "Lori's Diner" && c.selectedLeg.legIndex === 1
+    );
+    // Later Leg 7 option (Manresa Bread): further down the route, ~0 min added driving -> Fits
+    const laterStop = quickFood.find(
+      (c) => c.place.name === "Manresa Bread" && c.selectedLeg.legIndex === 7
+    );
+
+    expect(earlyStop).toBeDefined();
+    expect(laterStop).toBeDefined();
+    if (!earlyStop || !laterStop) return;
+
+    expect(earlyStop.selectedLeg.legIndex).toBeLessThan(
+      laterStop.selectedLeg.legIndex
+    );
+    expect(earlyStop.fitStatus).toBe("tight");
+    expect(laterStop.fitStatus).toBe("fits");
+    expect(
+      (earlyStop.addedDriveSec as number) - (laterStop.addedDriveSec as number)
+    ).toBeGreaterThanOrEqual(240);
+
+    // Also verify Lori's Diner sits close as-the-crow-flies to Leg 1 (< 450 m) despite adding ~5 min of driving
+    const leg1EarlyCrowM =
+      imported.cache.candidates.find((c) => c.place.name === "Lori's Diner")
+        ?.legRoutes[1]?.straightLineToSegmentMeters ?? Infinity;
+    expect(leg1EarlyCrowM).toBeLessThan(450);
+  });
+
+  it("12-stop no good fit: 0 displayed candidates fit the 11m slack / 10m minimum stop budget", () => {
+    const raw = fs.readFileSync(
+      path.join(EXAMPLES_DIR, "campbell-12-stop-no-good-fit.json"),
+      "utf8"
+    );
+    const imported = validateAndMatchImportedRoute(raw, loadAllRouteCaches());
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) return;
+
+    const evaluated = evaluateAllCandidates(
+      imported.cache.candidates,
+      imported.cache.baselineLegs,
+      imported.cache.legs,
+      {
+        slackBudgetSec: imported.route.defaults.slackMinutes * 60,
+        minStopSec: imported.route.defaults.minStopMinutes * 60,
+        needFilter: "all",
+        legFilter: "all",
+      }
+    );
+
+    expect(evaluated.length).toBeGreaterThanOrEqual(15);
+    const fitting = evaluated.filter((c) => c.fitStatus === "fits");
+    expect(fitting).toHaveLength(0);
+
+    // Every single candidate must have less than 10 min (600s) left
+    for (const c of evaluated) {
+      expect(["tight", "over_budget"]).toContain(c.fitStatus);
+      expect(c.timeLeftSec as number).toBeLessThan(600);
+    }
+  });
+});

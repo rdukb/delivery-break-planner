@@ -1,0 +1,170 @@
+import type { FixedStop, LegIndex } from "@/types/planner";
+import {
+  UNCACHED_REPLACEMENT_LANDMARKS,
+  type ActiveDeliveryReplacement,
+  type UncachedReplacementLandmark,
+} from "@/lib/replaceDelivery";
+import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
+
+export interface ProposedReplacementPreview {
+  targetStop: FixedStop;
+  targetStopIndex: number;
+  landmark: UncachedReplacementLandmark;
+  affectedLegIndices: [LegIndex, LegIndex];
+}
+
+export interface ItineraryStopActionVisibility {
+  showHeaderReplaceSkip: boolean;
+  showRowReplaceSkip: (stopIndex: number, stopId: string) => boolean;
+}
+
+/**
+ * Pure visibility helper confirming that:
+ * - Adding or previewing a break NEVER hides Replace / Skip controls.
+ * - Having an active dispatch edit (e.g. Stop 6 skipped) NEVER hides header Replace / Skip
+ *   or inline Replace / Skip on remaining active interior stops; only the already-skipped
+ *   stop row itself shows its SKIPPED badge instead of Replace / Skip.
+ */
+export function getItineraryDispatchControlVisibility(params: {
+  stops: readonly FixedStop[];
+  activeDispatchEdit: ActiveDispatchEdit | null;
+}): ItineraryStopActionVisibility {
+  const { stops, activeDispatchEdit } = params;
+  const skippedStopId =
+    activeDispatchEdit?.kind === "skip"
+      ? activeDispatchEdit.skippedStopId
+      : null;
+
+  return {
+    showHeaderReplaceSkip: stops.length >= 4,
+    showRowReplaceSkip: (stopIndex: number, stopId: string) => {
+      const isInterior = stopIndex >= 1 && stopIndex <= stops.length - 2;
+      if (!isInterior) return false;
+      if (skippedStopId && stopId === skippedStopId) return false;
+      return true;
+    },
+  };
+}
+
+export function formatCurrentEditSummary(
+  edit: ActiveDispatchEdit | null
+): string | null {
+  if (!edit) return null;
+  if (edit.kind === "skip") {
+    return `Stop ${edit.skippedStop.code} skipped`;
+  }
+  return `Stop ${edit.replacementStop.code} replaced with ${edit.replacementStop.shortName}`;
+}
+
+export interface ProposedSkipPreview {
+  skippedStop: FixedStop;
+  skippedStopIndex: number;
+  prevStop: FixedStop;
+  prevStopIndex: number;
+  nextStop: FixedStop;
+  nextStopIndex: number;
+  removedLegIndices: [LegIndex, LegIndex];
+}
+
+/**
+ * Defaults the itinerary strip to Compact automatically for multi-leg routes (> 4 legs,
+ * e.g. the 10-stop preset and bundled 10-stop JSON import) so the break candidate list
+ * retains generous scroll space at laptop viewport heights (768px–900px).
+ */
+export function getDefaultItineraryCompact(legCount: number): boolean {
+  return legCount > 4;
+}
+
+/**
+ * Finish-target slack breakdown always collapses to a compact one-line summary
+ * by default after a delivery replacement or skip is applied.
+ */
+export function getDefaultBreakdownExpanded(): boolean {
+  return false;
+}
+
+/**
+ * Pure derivation of the pre-Apply map preview state for Replace Delivery.
+ * - Active whenever the Replace Delivery panel is open (even if replacing a prior dispatch edit).
+ * - Updating stopIndex or landmarkId immediately updates the pin preview with 0 network/OSRM calls.
+ * - Closing/canceling the panel clears the preview immediately.
+ */
+export function deriveProposedReplacementPreview(params: {
+  isReplacePanelOpen: boolean;
+  activeReplacement?: ActiveDeliveryReplacement | ActiveDispatchEdit | null;
+  stops: readonly FixedStop[];
+  selectedStopIndex: number;
+  selectedLandmarkId: string;
+}): ProposedReplacementPreview | null {
+  const {
+    isReplacePanelOpen,
+    stops,
+    selectedStopIndex,
+    selectedLandmarkId,
+  } = params;
+
+  if (!isReplacePanelOpen) {
+    return null;
+  }
+
+  if (selectedStopIndex < 1 || selectedStopIndex > stops.length - 2) {
+    return null;
+  }
+
+  const targetStop = stops[selectedStopIndex];
+  const landmark = UNCACHED_REPLACEMENT_LANDMARKS.find(
+    (l) => l.id === selectedLandmarkId
+  );
+
+  if (!targetStop || !landmark) {
+    return null;
+  }
+
+  return {
+    targetStop,
+    targetStopIndex: selectedStopIndex,
+    landmark,
+    affectedLegIndices: [selectedStopIndex, selectedStopIndex + 1],
+  };
+}
+
+/**
+ * Pure derivation of the pre-Apply map preview state for Skip Delivery.
+ * - Active whenever the Skip Delivery panel is open (even if replacing a prior dispatch edit).
+ * - Highlights the target stop ("Skipping Stop k") and the two adjacent stops (Prev & Next)
+ *   with ZERO route changes and ZERO OSRM calls until Apply Skip (Live) is clicked.
+ */
+export function deriveProposedSkipPreview(params: {
+  isSkipPanelOpen: boolean;
+  activeDispatchEdit?: ActiveDispatchEdit | null;
+  stops: readonly FixedStop[];
+  selectedStopIndex: number;
+}): ProposedSkipPreview | null {
+  const { isSkipPanelOpen, stops, selectedStopIndex } = params;
+
+  if (!isSkipPanelOpen || stops.length < 4) {
+    return null;
+  }
+
+  if (selectedStopIndex < 1 || selectedStopIndex > stops.length - 2) {
+    return null;
+  }
+
+  const prevStop = stops[selectedStopIndex - 1];
+  const skippedStop = stops[selectedStopIndex];
+  const nextStop = stops[selectedStopIndex + 1];
+
+  if (!prevStop || !skippedStop || !nextStop) {
+    return null;
+  }
+
+  return {
+    skippedStop,
+    skippedStopIndex: selectedStopIndex,
+    prevStop,
+    prevStopIndex: selectedStopIndex - 1,
+    nextStop,
+    nextStopIndex: selectedStopIndex + 1,
+    removedLegIndices: [selectedStopIndex, selectedStopIndex + 1],
+  };
+}
