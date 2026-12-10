@@ -12,6 +12,8 @@
 2. In `Search place…`, search for `Safeway` and choose **Safeway** (`1305 S Winchester Blvd`) on **Leg 9**. Click **Preview**, then **Add Break**. The break shows **Tight**: `9 min 37 sec available (10 min minimum)` (`9m 37s` left).
 3. In **Fixed Itinerary**, click **Skip**, select **Stop 6: Campbell Community Center**, and click **Apply Skip (Live)**. The same Safeway break now shows **Fits budget**, with about **13 min** available. Click **Undo** in the finish-target summary bar to restore the original route offline.
 
+If the full route isn’t visible, click Fit Route to bring it back into view.
+
 ---
 
 ## Try next
