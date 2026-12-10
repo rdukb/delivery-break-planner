@@ -31,8 +31,11 @@ import {
   type ActiveDispatchEdit,
 } from "@/lib/skipDelivery";
 import {
+  SAMPLE_SCENARIO_CONFIG,
   deriveProposedReplacementPreview,
   deriveProposedSkipPreview,
+  deriveSamplePromptState,
+  findSampleSafewayCandidate,
   formatCurrentEditSummary,
   getDefaultBreakdownExpanded,
   getDefaultItineraryCompact,
@@ -159,6 +162,15 @@ export function BreakPlannerWorkspace({
   // Screen-reader polite status announcement
   const [announcement, setAnnouncement] = useState<string>("");
 
+  // Optional "Try a sample" inline prompt state (never auto-launched; fully dismissible)
+  const [isSampleActive, setIsSampleActive] = useState<boolean>(false);
+  const [isSampleDismissed, setIsSampleDismissed] = useState<boolean>(false);
+  const [sampleSafewayPlaceId, setSampleSafewayPlaceId] = useState<
+    string | null
+  >(null);
+  const [sampleBudgetFallbackApplied, setSampleBudgetFallbackApplied] =
+    useState<boolean>(false);
+
   // Effective route (baseline cached preset, OR spliced with live Replace, OR bridged with live Skip)
   const effectiveRoute = useMemo(() => {
     if (activeDispatchEdit?.kind === "skip") {
@@ -236,10 +248,59 @@ export function BreakPlannerWorkspace({
     setPreEditBreakTimeLeftSec(null);
     setPreEditAddedTarget(null);
     setCandidateCheckError(null);
+    setIsSampleActive(false);
+    setIsSampleDismissed(false);
+    setSampleSafewayPlaceId(null);
+    setSampleBudgetFallbackApplied(false);
     setIsItineraryCompact(
       getDefaultItineraryCompact(presets[nextPresetId].legs.length)
     );
     setIsBreakdownExpanded(getDefaultBreakdownExpanded());
+  };
+
+  // Optional "Try a sample": loads cached 10-stop route (0 OSRM calls), 12m slack, 10m min stop,
+  // and pre-adds Safeway at 1305 S Winchester Blvd on Leg 9 (Tight · 9m 37s left).
+  const handleTrySample = () => {
+    const samplePresetId = SAMPLE_SCENARIO_CONFIG.presetId;
+    const sampleCache = presets[samplePresetId];
+    const safeway = findSampleSafewayCandidate(sampleCache);
+
+    setActivePresetId(samplePresetId);
+    setRouteSessionVersion((v) => v + 1);
+    setImportStatus(null);
+    setImportError(null);
+    setNeedFilter("all");
+    setSearchQuery("");
+    resetRouteInteractionState(samplePresetId);
+
+    setSlackMin(SAMPLE_SCENARIO_CONFIG.slackMin);
+    setMinStopMin(SAMPLE_SCENARIO_CONFIG.minStopMin);
+    setSkipStopIndex(SAMPLE_SCENARIO_CONFIG.skipStopIndex);
+
+    if (safeway) {
+      setAddedTarget({
+        placeId: safeway.place.id,
+        legIndex: SAMPLE_SCENARIO_CONFIG.safewayLegIndex,
+      });
+      setSampleSafewayPlaceId(safeway.place.id);
+    }
+
+    setIsSampleActive(true);
+    setIsSampleDismissed(false);
+    setSampleBudgetFallbackApplied(false);
+    setAnnouncement(
+      "Loaded 10-Stop sample from offline cache: 12 min Overall Slack, 10 min Min Stop, with Safeway (1305 S Winchester Blvd, Leg 9) added as Tight (9 min 37 sec available). Use Skip in Fixed Itinerary to skip Stop 6."
+    );
+  };
+
+  const handleApplySampleBudgetFallback = () => {
+    setSlackMin(SAMPLE_SCENARIO_CONFIG.fallbackSlackMin);
+    setSampleBudgetFallbackApplied(true);
+    setActiveDispatchPanel("none");
+    setDispatchEditError(null);
+    setAnnouncement(
+      "Set Overall Slack to 15 min as a budget change (not a dispatch change). Route stops remain unchanged."
+    );
   };
 
   const handleSelectPreset = (presetId: PresetId) => {
@@ -623,6 +684,7 @@ export function BreakPlannerWorkspace({
       setActiveDispatchPanel("none");
       setIsBreakdownExpanded(getDefaultBreakdownExpanded());
       setDispatchEditError(null);
+      setSampleBudgetFallbackApplied(false);
       setRouteSessionVersion((v) => v + 1);
       setAnnouncement(
         `Skipped Stop ${skipResult.skippedStop.code} (${skipResult.skippedStop.shortName}) and bridged Stop ${skipResult.prevStop.code} to Stop ${skipResult.nextStop.code} via live OSRM (${skipResult.liveCallsMade} live ${skipResult.liveCallsMade === 1 ? "call" : "calls"}).`
@@ -791,7 +853,32 @@ export function BreakPlannerWorkspace({
     setAddedTarget(null);
     setPreEditBreakTimeLeftSec(null);
     setPreEditAddedTarget(null);
+    setIsSampleActive(false);
   };
+
+  const samplePrompt = useMemo(
+    () =>
+      deriveSamplePromptState({
+        isSampleActive,
+        isSampleDismissed,
+        activeDispatchEdit,
+        addedBreak,
+        sampleSafewayPlaceId,
+        hasSkipRoutingError:
+          activeDispatchPanel === "skip" && Boolean(dispatchEditError),
+        budgetFallbackApplied: sampleBudgetFallbackApplied,
+      }),
+    [
+      isSampleActive,
+      isSampleDismissed,
+      activeDispatchEdit,
+      addedBreak,
+      sampleSafewayPlaceId,
+      activeDispatchPanel,
+      dispatchEditError,
+      sampleBudgetFallbackApplied,
+    ]
+  );
 
   const activeDeliveryStopCount = effectiveRoute.stops.filter(
     (s) =>
@@ -825,6 +912,7 @@ export function BreakPlannerWorkspace({
         overtureRelease={activeCache.metadata.overtureRelease}
         activePresetId={activePresetId}
         onSelectPreset={handleSelectPreset}
+        onTrySample={handleTrySample}
         onImportRouteFile={handleImportRouteFile}
         importStatus={importStatus}
         deliveryStopCount={activeDeliveryStopCount}
@@ -914,6 +1002,9 @@ export function BreakPlannerWorkspace({
             onSelectLegFilter={setLegFilter}
             onRemoveAddedBreak={handleRemoveAddedBreak}
             onDismissPreview={() => setPreviewTarget(null)}
+            samplePrompt={samplePrompt}
+            onDismissSamplePrompt={() => setIsSampleDismissed(true)}
+            onApplySampleBudgetFallback={handleApplySampleBudgetFallback}
           />
 
           {/* Compact Live "Replace Delivery" Drawer */}

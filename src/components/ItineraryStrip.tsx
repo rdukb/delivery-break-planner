@@ -27,7 +27,10 @@ import {
 import { formatBreakTimeLeftCompact } from "@/lib/timeFormatting";
 import { formatSignedMinutes } from "@/lib/replaceDelivery";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
-import { getItineraryDispatchControlVisibility } from "@/lib/workspaceUi";
+import {
+  getItineraryDispatchControlVisibility,
+  type SamplePromptState,
+} from "@/lib/workspaceUi";
 
 interface ItineraryStripProps {
   stops: readonly FixedStop[];
@@ -51,6 +54,9 @@ interface ItineraryStripProps {
   onSelectLegFilter: (leg: LegFilter) => void;
   onRemoveAddedBreak: () => void;
   onDismissPreview: () => void;
+  samplePrompt?: SamplePromptState | null;
+  onDismissSamplePrompt?: () => void;
+  onApplySampleBudgetFallback?: () => void;
 }
 
 export function ItineraryStrip({
@@ -75,6 +81,9 @@ export function ItineraryStrip({
   onSelectLegFilter,
   onRemoveAddedBreak,
   onDismissPreview,
+  samplePrompt,
+  onDismissSamplePrompt,
+  onApplySampleBudgetFallback,
 }: ItineraryStripProps) {
   const activeBreakRowRef = useRef<HTMLLIElement | null>(null);
 
@@ -193,7 +202,9 @@ export function ItineraryStrip({
                 className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold transition-colors ${
                   activeDispatchPanel === "skip"
                     ? "border-indigo-500 bg-indigo-600 text-white"
-                    : "border-indigo-300 bg-white text-indigo-800 hover:bg-indigo-50"
+                    : samplePrompt?.phase === "prompt_skip"
+                      ? "border-indigo-500 bg-indigo-50 text-indigo-900 ring-2 ring-indigo-500/70 ring-offset-1 hover:bg-indigo-100"
+                      : "border-indigo-300 bg-white text-indigo-800 hover:bg-indigo-50"
                 }`}
               >
                 <SkipForward className="h-2.5 w-2.5" aria-hidden="true" />
@@ -221,6 +232,63 @@ export function ItineraryStrip({
           </button>
         </div>
       </div>
+
+      {/* Optional, Dismissible "Try a sample" Inline Prompt (no modal, no auto-launch, no Next buttons) */}
+      {samplePrompt && (
+        <div
+          role="status"
+          data-testid="sample-guide-prompt"
+          data-sample-phase={samplePrompt.phase}
+          className={`rounded-md border px-2.5 py-1.5 text-[11px] leading-snug ${
+            samplePrompt.phase === "skip_fits"
+              ? "border-emerald-300 bg-emerald-50 text-emerald-950"
+              : samplePrompt.phase === "routing_failed"
+                ? "border-amber-300 bg-amber-50 text-amber-950"
+                : samplePrompt.phase === "budget_fallback"
+                  ? "border-slate-300 bg-white text-slate-800"
+                  : "border-indigo-300 bg-indigo-50 text-indigo-950"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 space-y-1">
+              <p className="font-medium">
+                {samplePrompt.message}
+                {samplePrompt.phase === "prompt_skip" && (
+                  <span className="ml-1.5 inline-block font-semibold text-indigo-700">
+                    ↑ Use Skip above
+                  </span>
+                )}
+              </p>
+              {samplePrompt.phase === "routing_failed" &&
+                onApplySampleBudgetFallback && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <button
+                      type="button"
+                      data-testid="sample-budget-fallback-button"
+                      onClick={onApplySampleBudgetFallback}
+                      className="rounded border border-amber-400 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-950 hover:bg-amber-100"
+                    >
+                      Set {samplePrompt.fallbackSlackMin} min Overall Slack
+                    </button>
+                    <span className="text-[10px] font-medium text-amber-900">
+                      (budget change, not a dispatch change)
+                    </span>
+                  </div>
+                )}
+            </div>
+            {onDismissSamplePrompt && (
+              <button
+                type="button"
+                onClick={onDismissSamplePrompt}
+                aria-label="Dismiss sample prompt"
+                className="shrink-0 rounded p-0.5 opacity-70 hover:bg-black/5 hover:opacity-100"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Single-Line Finish-Target Slack Summary Bar (collapsed by default; ONLY Revert/Undo button) */}
       {activeDispatchEdit && (

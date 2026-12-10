@@ -10,13 +10,18 @@ import {
   type RouteFetcher,
 } from "@/lib/replaceDelivery";
 import {
+  SAMPLE_SCENARIO_CONFIG,
   deriveProposedReplacementPreview,
   deriveProposedSkipPreview,
+  deriveSamplePromptState,
+  findSampleSafewayCandidate,
   formatCurrentEditSummary,
   getDefaultBreakdownExpanded,
   getDefaultItineraryCompact,
   getItineraryDispatchControlVisibility,
 } from "@/lib/workspaceUi";
+import { evaluateAllCandidates } from "@/lib/evaluator";
+import { formatBreakConstraintWarning } from "@/lib/timeFormatting";
 import {
   buildEffectiveRouteWithSkip,
   executeSkipDelivery,
@@ -250,5 +255,173 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     });
     expect(failedSwitch.ok).toBe(false);
     expect(skipRes.skip.skippedStop.code).toBe("6");
+  });
+
+  it("sets up Try a sample from cache (0 fetch calls) with Safeway 1305 S Winchester Blvd (Leg 9) as Tight 9m 37s and transitions cleanly through Skip, Undo, Failure Fallback, and Dismiss", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const cache10 = loadAllRouteCaches()[SAMPLE_SCENARIO_CONFIG.presetId];
+
+    // 1. Normal load -> prompt is null (never auto-launches)
+    expect(
+      deriveSamplePromptState({
+        isSampleActive: false,
+        isSampleDismissed: false,
+        activeDispatchEdit: null,
+        addedBreak: null,
+        sampleSafewayPlaceId: null,
+        hasSkipRoutingError: false,
+        budgetFallbackApplied: false,
+      })
+    ).toBeNull();
+
+    // 2. Sample setup finds Safeway (1305 S Winchester Blvd, Leg 9) from cache with 0 fetch calls
+    const safeway = findSampleSafewayCandidate(cache10);
+    expect(safeway).not.toBeNull();
+    expect(safeway?.place.name).toBe("Safeway");
+    expect(safeway?.place.addressFreeform).toContain("1305 S Winchester");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    if (!safeway) return;
+
+    // Evaluate under 12m slack / 10m min stop -> Tight with 9 min 37 sec available
+    const evaluated = evaluateAllCandidates(
+      cache10.candidates,
+      cache10.baselineLegs,
+      cache10.legs,
+      {
+        slackBudgetSec: SAMPLE_SCENARIO_CONFIG.slackMin * 60,
+        minStopSec: SAMPLE_SCENARIO_CONFIG.minStopMin * 60,
+        needFilter: "all",
+        legFilter: "all",
+      }
+    );
+    const safewayEval = evaluated.find((c) => c.place.id === safeway.place.id);
+    expect(safewayEval?.selectedLeg.legIndex).toBe(9);
+    expect(safewayEval?.fitStatus).toBe("tight");
+    expect(
+      formatBreakConstraintWarning(
+        safewayEval!.fitStatus,
+        safewayEval!.timeLeftSec,
+        SAMPLE_SCENARIO_CONFIG.minStopMin * 60
+      )
+    ).toBe("9 min 37 sec available (10 min minimum)");
+
+    // 3. Initial sample prompt matches exact copy
+    const initialPrompt = deriveSamplePromptState({
+      isSampleActive: true,
+      isSampleDismissed: false,
+      activeDispatchEdit: null,
+      addedBreak: {
+        placeId: safeway.place.id,
+        placeName: safeway.place.name,
+        primaryCategory: safeway.place.primaryCategory,
+        legIndex: 9,
+        addedDriveSec: safewayEval!.addedDriveSec,
+        timeLeftSec: safewayEval!.timeLeftSec,
+        fitStatus: "tight",
+        geometry: null,
+      },
+      sampleSafewayPlaceId: safeway.place.id,
+      hasSkipRoutingError: false,
+      budgetFallbackApplied: false,
+    });
+    expect(initialPrompt?.phase).toBe("prompt_skip");
+    expect(initialPrompt?.message).toBe(
+      "Dispatch canceled Stop 6. Skip it to see if your 10-minute break now fits."
+    );
+
+    // 4. Live routing failure keeps route intact, never claims success, and offers 15m budget fallback
+    const failedPrompt = deriveSamplePromptState({
+      isSampleActive: true,
+      isSampleDismissed: false,
+      activeDispatchEdit: null,
+      addedBreak: {
+        placeId: safeway.place.id,
+        placeName: safeway.place.name,
+        primaryCategory: safeway.place.primaryCategory,
+        legIndex: 9,
+        addedDriveSec: safewayEval!.addedDriveSec,
+        timeLeftSec: safewayEval!.timeLeftSec,
+        fitStatus: "tight",
+        geometry: null,
+      },
+      sampleSafewayPlaceId: safeway.place.id,
+      hasSkipRoutingError: true,
+      budgetFallbackApplied: false,
+    });
+    expect(failedPrompt?.phase).toBe("routing_failed");
+    if (failedPrompt?.phase === "routing_failed") {
+      expect(failedPrompt.fallbackSlackMin).toBe(15);
+    }
+
+    const budgetFallbackPrompt = deriveSamplePromptState({
+      isSampleActive: true,
+      isSampleDismissed: false,
+      activeDispatchEdit: null,
+      addedBreak: {
+        placeId: safeway.place.id,
+        placeName: safeway.place.name,
+        primaryCategory: safeway.place.primaryCategory,
+        legIndex: 9,
+        addedDriveSec: safewayEval!.addedDriveSec,
+        timeLeftSec: 757,
+        fitStatus: "fits",
+        geometry: null,
+      },
+      sampleSafewayPlaceId: safeway.place.id,
+      hasSkipRoutingError: false,
+      budgetFallbackApplied: true,
+    });
+    expect(budgetFallbackPrompt?.phase).toBe("budget_fallback");
+    expect(budgetFallbackPrompt?.message).toMatch(/budget change, not a dispatch change/i);
+
+    // 5. Successful live skip of Stop 6 -> explains same break fits because driving time dropped
+    const okFetcher: RouteFetcher = vi.fn(async (waypoints) => ({
+      ok: true as const,
+      durationSec: 210,
+      distanceMeters: 1800,
+      geometry: { type: "LineString" as const, coordinates: [...waypoints] },
+    }));
+    const skipRes = await executeSkipDelivery({
+      stops: cache10.stops,
+      baselineLegs: cache10.baselineLegs,
+      stopIndex: 6,
+      routeFetcher: okFetcher,
+    });
+    expect(skipRes.ok).toBe(true);
+    if (!skipRes.ok) return;
+
+    const afterSkipPrompt = deriveSamplePromptState({
+      isSampleActive: true,
+      isSampleDismissed: false,
+      activeDispatchEdit: skipRes.skip,
+      addedBreak: {
+        placeId: safeway.place.id,
+        placeName: safeway.place.name,
+        primaryCategory: safeway.place.primaryCategory,
+        legIndex: 9,
+        addedDriveSec: safewayEval!.addedDriveSec,
+        timeLeftSec: 785,
+        fitStatus: "fits",
+        geometry: null,
+      },
+      sampleSafewayPlaceId: safeway.place.id,
+      hasSkipRoutingError: false,
+      budgetFallbackApplied: false,
+    });
+    expect(afterSkipPrompt?.phase).toBe("skip_fits");
+    expect(afterSkipPrompt?.message).toMatch(/less driving time/i);
+
+    // 6. Dismissing hides prompt cleanly
+    expect(
+      deriveSamplePromptState({
+        isSampleActive: true,
+        isSampleDismissed: true,
+        activeDispatchEdit: skipRes.skip,
+        addedBreak: null,
+        sampleSafewayPlaceId: safeway.place.id,
+        hasSkipRoutingError: false,
+        budgetFallbackApplied: false,
+      })
+    ).toBeNull();
   });
 });
