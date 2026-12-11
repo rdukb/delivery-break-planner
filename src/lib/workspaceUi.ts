@@ -17,7 +17,11 @@ import {
 } from "@/lib/replaceDelivery";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 import type { StopActionMode } from "@/lib/stopSelection";
-import { needsExactSecondsForAvailable } from "@/lib/timeFormatting";
+import {
+  formatBreakTimeLeftValue,
+  needsExactSecondsForAvailable,
+} from "@/lib/timeFormatting";
+import { formatSignedMinutes } from "@/lib/replaceDelivery";
 
 export const PLANNER_DEFAULT_BUDGET = {
   slackMin: 12,
@@ -32,6 +36,9 @@ export const SAMPLE_SCENARIO_CONFIG = {
   safewayAddressMatch: "1305 S Winchester",
   safewayLegIndex: 9 as LegIndex,
   skipStopIndex: 6,
+  replaceStopIndex: 5,
+  replaceLandmarkId: "uncached-sjcc",
+  replaceLandmarkName: "San Jose City College",
   fallbackSlackMin: 15,
 } as const;
 
@@ -137,48 +144,70 @@ export function capturePreDemoSnapshot(
   };
 }
 
-export type SamplePromptState =
-  | {
-      phase: "prompt_select_stop";
-      message: string;
-    }
-  | {
-      phase: "prompt_skip_in_popup";
-      message: string;
-    }
-  | {
-      phase: "prompt_apply_skip";
-      message: string;
-    }
-  | {
-      phase: "skip_fits";
-      message: string;
-    }
-  | {
-      phase: "routing_failed";
-      message: string;
-      fallbackSlackMin: number;
-    }
-  | {
-      phase: "budget_fallback";
-      message: string;
-    };
+export type GuidedDemoStage =
+  | "ch1_add_break"
+  | "ch2_skip_and_undo"
+  | "ch3_replace_and_revert"
+  | "complete";
 
-export const DEMO_START_HINT_COPY =
-  "You have 9 min 37 sec at Safeway, just short of your 10-minute break. Dispatch canceled Stop 6. Select it on the map." as const;
+export type GuidedDemoStepId =
+  | "ch1_preview_safeway"
+  | "ch1_add_safeway"
+  | "ch2_select_stop6"
+  | "ch2_click_skip"
+  | "ch2_apply_skip"
+  | "ch2_undo_skip"
+  | "ch3_select_stop5"
+  | "ch3_click_replace"
+  | "ch3_choose_landmark"
+  | "ch3_apply_replace"
+  | "ch3_revert_replace"
+  | "complete"
+  | "routing_failed"
+  | "off_script";
 
-export const DEMO_SELECT_SKIP_IN_POPUP_COPY =
-  "Click Skip Stop 6 in the popup, then Apply Skip to recalculate the route." as const;
+export type GuidedDemoControlTarget =
+  | "safeway_preview"
+  | "safeway_add"
+  | "stop6_select"
+  | "stop6_skip"
+  | "stop6_apply_skip"
+  | "dispatch_undo"
+  | "stop5_select"
+  | "stop5_replace"
+  | "landmark_sjcc"
+  | "replace_apply"
+  | "dispatch_revert"
+  | null;
 
-export const DEMO_APPLY_SKIP_COPY =
-  "Click Apply Skip to bridge Stop 5 → Stop 7 via live routing and recheck Safeway." as const;
+export interface GuidedDemoState {
+  readonly stage: GuidedDemoStage;
+  readonly chapter: 1 | 2 | 3 | "complete";
+  readonly progressLabel: "1 of 3" | "2 of 3" | "3 of 3" | "Complete";
+  readonly chapterTitle: string;
+  readonly stepId: GuidedDemoStepId;
+  readonly targetControl: GuidedDemoControlTarget;
+  readonly message: string;
+  readonly isOffScript: boolean;
+  readonly isRoutingError: boolean;
+}
 
-export function formatDemoStartHint(timeLeftSec: number | null): string {
+export function formatLongBreakTime(
+  timeLeftSec: number | null,
+  minStopSec: number
+): string {
   if (timeLeftSec === null || !Number.isFinite(timeLeftSec)) {
-    return DEMO_START_HINT_COPY;
+    return "unknown time";
   }
-  const minStopSec = SAMPLE_SCENARIO_CONFIG.minStopMin * 60;
-  let availableLabel: string;
+  if (timeLeftSec <= 0) {
+    const shortfall = Math.abs(timeLeftSec);
+    if (shortfall === 0) return "0 sec";
+    if (shortfall < 60) {
+      return `over budget by ${Math.max(1, Math.round(shortfall))} sec`;
+    }
+    const mins = Math.round(shortfall / 60);
+    return `over budget by ${mins} ${mins === 1 ? "min" : "min"}`;
+  }
   if (needsExactSecondsForAvailable(timeLeftSec, minStopSec)) {
     const boundedSec = Math.min(
       Math.max(1, Math.round(timeLeftSec)),
@@ -186,27 +215,47 @@ export function formatDemoStartHint(timeLeftSec: number | null): string {
     );
     const mins = Math.floor(boundedSec / 60);
     const secs = boundedSec % 60;
-    availableLabel =
-      mins === 0
-        ? `${secs} sec`
-        : secs === 0
-          ? `${mins} min`
-          : `${mins} min ${secs} sec`;
-  } else {
-    availableLabel = `${Math.max(0, Math.round(timeLeftSec / 60))} min`;
+    return mins === 0
+      ? `${secs} sec`
+      : secs === 0
+        ? `${mins} min`
+        : `${mins} min ${secs} sec`;
   }
-  return `You have ${availableLabel} at Safeway, just short of your ${SAMPLE_SCENARIO_CONFIG.minStopMin}-minute break. Dispatch canceled Stop 6. Select it on the map.`;
+  return `about ${Math.max(1, Math.round(timeLeftSec / 60))} minutes`;
 }
 
-export function formatDemoCompleteCopy(timeLeftSec: number | null): string {
+export function formatGuidedCh2AfterSkipCopy(
+  timeLeftSec: number | null
+): string {
   const approxMin =
     timeLeftSec !== null && Number.isFinite(timeLeftSec)
       ? Math.max(1, Math.round(timeLeftSec / 60))
       : 13;
-  return `The same Safeway break now fits: about ${approxMin} ${approxMin === 1 ? "minute" : "minutes"} available. Skipping Stop 6 freed up driving time.`;
+  return `Skipping Stop 6 freed up driving time — Safeway now has about ${approxMin} ${approxMin === 1 ? "minute" : "minutes"} available (Fits budget). Click Undo to bring Stop 6 back and see Safeway turn Tight again.`;
 }
 
-export const DEMO_COMPLETE_COPY = formatDemoCompleteCopy(13 * 60);
+export function formatGuidedCh3AfterReplaceCopy(params: {
+  beforeTimeLeftSec: number | null;
+  afterTimeLeftSec: number | null;
+  replacementDeltaSec: number;
+  minStopSec: number;
+}): string {
+  const { beforeTimeLeftSec, afterTimeLeftSec, replacementDeltaSec, minStopSec } =
+    params;
+  const beforeLabel =
+    beforeTimeLeftSec !== null
+      ? formatLongBreakTime(beforeTimeLeftSec, minStopSec)
+      : "9 min 37 sec";
+  const afterLabel =
+    afterTimeLeftSec !== null
+      ? formatBreakTimeLeftValue(afterTimeLeftSec, minStopSec)
+      : "Over budget";
+  const deltaLabel = formatSignedMinutes(replacementDeltaSec);
+  return `Replacing Stop 5 with ${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName} added ${deltaLabel} driving without reordering stops — Safeway dropped from ${beforeLabel} to ${afterLabel}. Click Revert to restore Stop 5.`;
+}
+
+export const GUIDED_DEMO_COMPLETE_COPY =
+  "Walkthrough complete. You added a tight break, freed time by skipping Stop 6, and saw how replacing Stop 5 squeezed the same break — all without reordering deliveries." as const;
 
 /**
  * Finds the cached Safeway at 1305 S Winchester Blvd (Leg 9) in the 10-stop route.
@@ -228,97 +277,391 @@ export function findSampleSafewayCandidate(
 }
 
 /**
- * Pure state machine for the optional 30-second demo prompt near the map.
- * - Returns null on normal load (never auto-launches).
- * - Shows one hint at a time guiding through the real planner controls:
- *   Select Stop 6 -> Skip Stop 6 -> Apply Skip -> Completion (with calculated time).
- * - Never simulates a skip or marks the demo complete if live routing fails.
- * - Reversing the skip via Undo returns cleanly to the start prompt (stays in demo mode).
+ * Pure state machine for the 3-chapter interactive guided walkthrough:
+ *  - Chapter 1 of 3: Add a break (Preview Safeway Leg 9 -> Add Break)
+ *  - Chapter 2 of 3: Skip and undo (Stop 6 -> Skip -> Apply Skip -> Undo)
+ *  - Chapter 3 of 3: Replace and revert (Stop 5 -> Replace -> San Jose City College -> Apply -> Revert)
+ *  - Complete: Only after Revert succeeds in Chapter 3.
+ *
+ * Advances strictly on real completed user actions (never on timers or failed routing).
+ * If a live routing call fails or the user goes off script, returns explicit recovery guidance
+ * without silently exiting or advancing.
  */
-export function deriveSamplePromptState(params: {
-  isSampleActive: boolean;
-  isSampleDismissed: boolean;
-  activeDispatchEdit: ActiveDispatchEdit | null;
-  addedBreak: BreakInsertionSelection | null;
+export function deriveGuidedDemoState(params: {
+  isDemoActive: boolean;
+  stage: GuidedDemoStage;
+  activePresetId: PresetId;
+  slackMin: number;
+  minStopMin: number;
   sampleSafewayPlaceId: string | null;
-  selectedStopIndex?: number | null;
-  selectedStopMode?: StopActionMode;
-  hasSkipRoutingError: boolean;
-  budgetFallbackApplied: boolean;
-}): SamplePromptState | null {
+  previewBreak: BreakInsertionSelection | null;
+  addedBreak: BreakInsertionSelection | null;
+  activeDispatchEdit: ActiveDispatchEdit | null;
+  activeDispatchPanel: "none" | "replace";
+  selectedStopIndex: number | null;
+  selectedStopMode: StopActionMode;
+  replaceStopIndex: number;
+  selectedLandmarkId: string;
+  dispatchEditError: string | null;
+  preEditBreakTimeLeftSec: number | null;
+}): GuidedDemoState | null {
   const {
-    isSampleActive,
-    isSampleDismissed,
-    activeDispatchEdit,
-    addedBreak,
+    isDemoActive,
+    stage,
+    activePresetId,
+    slackMin,
+    minStopMin,
     sampleSafewayPlaceId,
-    selectedStopIndex = null,
-    selectedStopMode = "overview",
-    hasSkipRoutingError,
-    budgetFallbackApplied,
+    previewBreak,
+    addedBreak,
+    activeDispatchEdit,
+    activeDispatchPanel,
+    selectedStopIndex,
+    selectedStopMode,
+    replaceStopIndex,
+    selectedLandmarkId,
+    dispatchEditError,
+    preEditBreakTimeLeftSec,
   } = params;
 
-  if (!isSampleActive || isSampleDismissed) {
+  if (!isDemoActive) {
     return null;
   }
 
-  // If live Skip failed, keep route intact, never claim completion, and offer Retry/Replay/Back/15m fallback
-  if (hasSkipRoutingError && !activeDispatchEdit) {
+  const minStopSec = SAMPLE_SCENARIO_CONFIG.minStopMin * 60;
+
+  // Completion state (reached only after Chapter 3 Revert succeeds)
+  if (stage === "complete") {
     return {
-      phase: "routing_failed",
-      message:
-        "Live routing failed, so your demo route wasn’t changed. Retry Skip in the Stop 6 popup, replay, or return to the planner.",
-      fallbackSlackMin: SAMPLE_SCENARIO_CONFIG.fallbackSlackMin,
+      stage: "complete",
+      chapter: "complete",
+      progressLabel: "Complete",
+      chapterTitle: "Walkthrough complete",
+      stepId: "complete",
+      targetControl: null,
+      message: GUIDED_DEMO_COMPLETE_COPY,
+      isOffScript: false,
+      isRoutingError: false,
     };
   }
 
-  const isSameSafewayBreak =
+  const chapterMeta =
+    stage === "ch1_add_break"
+      ? ({
+          chapter: 1 as const,
+          progressLabel: "1 of 3" as const,
+          chapterTitle: "Add a break",
+        })
+      : stage === "ch2_skip_and_undo"
+        ? ({
+            chapter: 2 as const,
+            progressLabel: "2 of 3" as const,
+            chapterTitle: "Skip and undo",
+          })
+        : ({
+            chapter: 3 as const,
+            progressLabel: "3 of 3" as const,
+            chapterTitle: "Replace and revert",
+          });
+
+  // Guard: route or budget changed off-script during an active chapter
+  if (
+    activePresetId !== SAMPLE_SCENARIO_CONFIG.presetId ||
+    slackMin !== SAMPLE_SCENARIO_CONFIG.slackMin ||
+    minStopMin !== SAMPLE_SCENARIO_CONFIG.minStopMin
+  ) {
+    return {
+      stage,
+      ...chapterMeta,
+      stepId: "off_script",
+      targetControl: null,
+      message:
+        "You changed the route or time budget during the guide. Click Replay Demo to reset to the 10-stop sample (12 min slack / 10 min min), or Back to Planner to exit.",
+      isOffScript: true,
+      isRoutingError: false,
+    };
+  }
+
+  const isPreviewingSafeway =
+    previewBreak !== null &&
+    sampleSafewayPlaceId !== null &&
+    previewBreak.placeId === sampleSafewayPlaceId &&
+    previewBreak.legIndex === SAMPLE_SCENARIO_CONFIG.safewayLegIndex;
+
+  const isSafewayAdded =
     addedBreak !== null &&
     sampleSafewayPlaceId !== null &&
     addedBreak.placeId === sampleSafewayPlaceId &&
     addedBreak.legIndex === SAMPLE_SCENARIO_CONFIG.safewayLegIndex;
 
-  // After a real live skip of Stop 6 succeeds and the same Safeway break now fits
-  if (
-    activeDispatchEdit?.kind === "skip" &&
-    activeDispatchEdit.skippedStopIndex === SAMPLE_SCENARIO_CONFIG.skipStopIndex &&
-    isSameSafewayBreak &&
-    addedBreak.fitStatus === "fits"
-  ) {
-    return {
-      phase: "skip_fits",
-      message: formatDemoCompleteCopy(addedBreak.timeLeftSec),
-    };
-  }
-
-  // If user chose the optional 15 min Overall Slack fallback after routing failed
-  if (budgetFallbackApplied && !activeDispatchEdit) {
-    return {
-      phase: "budget_fallback",
-      message:
-        "Overall Slack set to 15 min (budget change, not a dispatch change). Your route stops weren’t modified.",
-    };
-  }
-
-  // One hint at a time as the reviewer uses the real Stop 6 pin popup
-  if (selectedStopIndex === SAMPLE_SCENARIO_CONFIG.skipStopIndex) {
-    if (selectedStopMode === "skip") {
+  // --- CHAPTER 1: ADD A BREAK ---
+  if (stage === "ch1_add_break") {
+    if (activeDispatchEdit) {
       return {
-        phase: "prompt_apply_skip",
-        message: DEMO_APPLY_SKIP_COPY,
+        stage,
+        ...chapterMeta,
+        stepId: "off_script",
+        targetControl:
+          activeDispatchEdit.kind === "skip"
+            ? "dispatch_undo"
+            : "dispatch_revert",
+        message: `You edited a delivery before adding Safeway. Click ${activeDispatchEdit.kind === "skip" ? "Undo" : "Revert"} to return to the baseline route, or click Replay Demo.`,
+        isOffScript: true,
+        isRoutingError: false,
+      };
+    }
+
+    if (addedBreak && !isSafewayAdded) {
+      return {
+        stage,
+        ...chapterMeta,
+        stepId: "off_script",
+        targetControl: null,
+        message: `You added ${addedBreak.placeName} instead of Safeway (1305 S Winchester Blvd, Leg 9). Remove it and preview Safeway, or click Replay Demo.`,
+        isOffScript: true,
+        isRoutingError: false,
+      };
+    }
+
+    if (isPreviewingSafeway) {
+      const availLabel = formatLongBreakTime(
+        previewBreak.timeLeftSec,
+        minStopSec
+      );
+      return {
+        stage,
+        ...chapterMeta,
+        stepId: "ch1_add_safeway",
+        targetControl: "safeway_add",
+        message: `Safeway leaves ${availLabel} — just short of your 10-minute minimum (Tight). Click Add Break to put it on Leg 9.`,
+        isOffScript: false,
+        isRoutingError: false,
+      };
+    }
+
+    return {
+      stage,
+      ...chapterMeta,
+      stepId: "ch1_preview_safeway",
+      targetControl: "safeway_preview",
+      message:
+        "Find Safeway (1305 S Winchester Blvd, Leg 9) in the list and click Preview to check its detour and stop time.",
+      isOffScript: false,
+      isRoutingError: false,
+    };
+  }
+
+  // Chapters 2 & 3 require Safeway (Leg 9) to remain added
+  if (!isSafewayAdded) {
+    return {
+      stage,
+      ...chapterMeta,
+      stepId: "off_script",
+      targetControl: null,
+      message:
+        "Safeway (Leg 9) is no longer on the route. Add Safeway back on Leg 9, click Replay Demo to restart, or Back to Planner to exit.",
+      isOffScript: true,
+      isRoutingError: false,
+    };
+  }
+
+  // --- CHAPTER 2: SKIP AND UNDO ---
+  if (stage === "ch2_skip_and_undo") {
+    if (dispatchEditError && !activeDispatchEdit) {
+      return {
+        stage,
+        ...chapterMeta,
+        stepId: "routing_failed",
+        targetControl:
+          selectedStopIndex === SAMPLE_SCENARIO_CONFIG.skipStopIndex &&
+          selectedStopMode === "skip"
+            ? "stop6_apply_skip"
+            : null,
+        message:
+          "Live routing failed, so Stop 6 wasn't skipped. Click Retry Skip in the popup, or use Replay Demo / Back to Planner.",
+        isOffScript: false,
+        isRoutingError: true,
+      };
+    }
+
+    if (activeDispatchEdit) {
+      if (
+        activeDispatchEdit.kind === "skip" &&
+        activeDispatchEdit.skippedStopIndex ===
+          SAMPLE_SCENARIO_CONFIG.skipStopIndex
+      ) {
+        return {
+          stage,
+          ...chapterMeta,
+          stepId: "ch2_undo_skip",
+          targetControl: "dispatch_undo",
+          message: formatGuidedCh2AfterSkipCopy(addedBreak.timeLeftSec),
+          isOffScript: false,
+          isRoutingError: false,
+        };
+      }
+      return {
+        stage,
+        ...chapterMeta,
+        stepId: "off_script",
+        targetControl:
+          activeDispatchEdit.kind === "skip"
+            ? "dispatch_undo"
+            : "dispatch_revert",
+        message: `You edited a different stop instead of skipping Stop 6. Click ${activeDispatchEdit.kind === "skip" ? "Undo" : "Revert"} to get back on track, or Replay Demo.`,
+        isOffScript: true,
+        isRoutingError: false,
+      };
+    }
+
+    if (selectedStopIndex === SAMPLE_SCENARIO_CONFIG.skipStopIndex) {
+      if (selectedStopMode === "skip") {
+        return {
+          stage,
+          ...chapterMeta,
+          stepId: "ch2_apply_skip",
+          targetControl: "stop6_apply_skip",
+          message:
+            "Click Apply Skip to bridge Stop 5 → Stop 7 via live routing and recheck Safeway.",
+          isOffScript: false,
+          isRoutingError: false,
+        };
+      }
+      return {
+        stage,
+        ...chapterMeta,
+        stepId: "ch2_click_skip",
+        targetControl: "stop6_skip",
+        message:
+          "Click Skip Stop 6 in the popup to preview bridging around the canceled stop.",
+        isOffScript: false,
+        isRoutingError: false,
+      };
+    }
+
+    const availLabel = formatLongBreakTime(addedBreak.timeLeftSec, minStopSec);
+    return {
+      stage,
+      ...chapterMeta,
+      stepId: "ch2_select_stop6",
+      targetControl: "stop6_select",
+      message: `Safeway has ${availLabel} — short of your 10-minute minimum. Dispatch canceled Stop 6. Select Stop 6 on the map or in the itinerary.`,
+      isOffScript: false,
+      isRoutingError: false,
+    };
+  }
+
+  // --- CHAPTER 3: REPLACE AND REVERT ---
+  if (dispatchEditError && !activeDispatchEdit) {
+    return {
+      stage,
+      ...chapterMeta,
+      stepId: "routing_failed",
+      targetControl: null,
+      message:
+        "Live routing failed, so Stop 5 wasn't replaced. Click Retry in the Replace panel, or use Replay Demo / Back to Planner.",
+      isOffScript: false,
+      isRoutingError: true,
+    };
+  }
+
+  if (activeDispatchEdit) {
+    if (
+      activeDispatchEdit.kind === "replace" &&
+      activeDispatchEdit.replacedStopIndex ===
+        SAMPLE_SCENARIO_CONFIG.replaceStopIndex &&
+      activeDispatchEdit.replacementStop.name ===
+        SAMPLE_SCENARIO_CONFIG.replaceLandmarkName
+    ) {
+      return {
+        stage,
+        ...chapterMeta,
+        stepId: "ch3_revert_replace",
+        targetControl: "dispatch_revert",
+        message: formatGuidedCh3AfterReplaceCopy({
+          beforeTimeLeftSec: preEditBreakTimeLeftSec,
+          afterTimeLeftSec: addedBreak.timeLeftSec,
+          replacementDeltaSec: activeDispatchEdit.replacementDeltaSec,
+          minStopSec,
+        }),
+        isOffScript: false,
+        isRoutingError: false,
       };
     }
     return {
-      phase: "prompt_skip_in_popup",
-      message: DEMO_SELECT_SKIP_IN_POPUP_COPY,
+      stage,
+      ...chapterMeta,
+      stepId: "off_script",
+      targetControl:
+        activeDispatchEdit.kind === "skip"
+          ? "dispatch_undo"
+          : "dispatch_revert",
+      message: `Expected Stop 5 replaced with ${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName}. Click ${activeDispatchEdit.kind === "skip" ? "Undo" : "Revert"} to try Stop 5 → ${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName}, or Replay Demo.`,
+      isOffScript: true,
+      isRoutingError: false,
     };
   }
 
+  if (activeDispatchPanel === "replace") {
+    if (replaceStopIndex !== SAMPLE_SCENARIO_CONFIG.replaceStopIndex) {
+      return {
+        stage,
+        ...chapterMeta,
+        stepId: "off_script",
+        targetControl: null,
+        message:
+          "Select Stop 5 (Rosemary Elementary School) in the Replace panel, or close it and pick Stop 5 on the map.",
+        isOffScript: true,
+        isRoutingError: false,
+      };
+    }
+
+    if (selectedLandmarkId !== SAMPLE_SCENARIO_CONFIG.replaceLandmarkId) {
+      return {
+        stage,
+        ...chapterMeta,
+        stepId: "ch3_choose_landmark",
+        targetControl: "landmark_sjcc",
+        message: `Choose ${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName} in the Replace panel to preview the moved delivery on the map.`,
+        isOffScript: false,
+        isRoutingError: false,
+      };
+    }
+
+    return {
+      stage,
+      ...chapterMeta,
+      stepId: "ch3_apply_replace",
+      targetControl: "replace_apply",
+      message:
+        "Click Apply Replacement (Live) to recalculate Legs 5 & 6 and see how Safeway's break allowance changes.",
+      isOffScript: false,
+      isRoutingError: false,
+    };
+  }
+
+  if (selectedStopIndex === SAMPLE_SCENARIO_CONFIG.replaceStopIndex) {
+    return {
+      stage,
+      ...chapterMeta,
+      stepId: "ch3_click_replace",
+      targetControl: "stop5_replace",
+      message:
+        "Click Replace Stop 5 in the popup to pick a replacement landmark in the sidebar.",
+      isOffScript: false,
+      isRoutingError: false,
+    };
+  }
+
+  const availLabel = formatLongBreakTime(addedBreak.timeLeftSec, minStopSec);
   return {
-    phase: "prompt_select_stop",
-    message: formatDemoStartHint(
-      isSameSafewayBreak ? addedBreak.timeLeftSec : null
-    ),
+    stage,
+    ...chapterMeta,
+    stepId: "ch3_select_stop5",
+    targetControl: "stop5_select",
+    message: `Stop 6 is back and Safeway is Tight (${availLabel}) again. Now select Stop 5 (Rosemary) on the map or in the itinerary to see a stop replacement.`,
+    isOffScript: false,
+    isRoutingError: false,
   };
 }
 

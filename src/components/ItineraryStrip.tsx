@@ -59,6 +59,9 @@ interface ItineraryStripProps {
   onRemoveAddedBreak: () => void;
   onDismissPreview: () => void;
   demoHighlightStopIndex?: number | null;
+  demoHighlightStopTone?: "amber" | "indigo";
+  demoHighlightStopBadge?: string | null;
+  demoHighlightUndoRevert?: boolean;
 }
 
 export function ItineraryStrip({
@@ -85,6 +88,9 @@ export function ItineraryStrip({
   onRemoveAddedBreak,
   onDismissPreview,
   demoHighlightStopIndex = null,
+  demoHighlightStopTone = "amber",
+  demoHighlightStopBadge = null,
+  demoHighlightUndoRevert = false,
 }: ItineraryStripProps) {
   const activeBreakRowRef = useRef<HTMLLIElement | null>(null);
 
@@ -130,6 +136,20 @@ export function ItineraryStrip({
       });
     }
   }, [isCompact, highlightedKey]);
+
+  // Bring the guided-demo target stop row into view so keyboard & mouse users see it immediately
+  useEffect(() => {
+    if (
+      !isCompact &&
+      demoHighlightStopIndex !== null &&
+      stopRowButtonRefs?.current[demoHighlightStopIndex]
+    ) {
+      stopRowButtonRefs.current[demoHighlightStopIndex]?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }
+  }, [isCompact, demoHighlightStopIndex, stopRowButtonRefs]);
 
   const effectiveSlackMins = Math.round(effectiveSlackSec / 60);
   const editDeltaSec =
@@ -238,12 +258,24 @@ export function ItineraryStrip({
                 ref={undoDispatchButtonRef}
                 type="button"
                 data-testid="dispatch-undo-revert-button"
+                data-demo-next={
+                  demoHighlightUndoRevert
+                    ? activeDispatchEdit.kind === "skip"
+                      ? "dispatch_undo"
+                      : "dispatch_revert"
+                    : undefined
+                }
                 onClick={(e) =>
                   onUndoDispatchEdit(e.detail === 0 ? "keyboard" : "pointer")
                 }
-                className="inline-flex items-center gap-1 rounded border border-indigo-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-indigo-900 hover:bg-indigo-100"
+                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                  demoHighlightUndoRevert
+                    ? "demo-next-ring border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700"
+                    : "border-indigo-300 bg-white text-indigo-900 hover:bg-indigo-100"
+                }`}
               >
                 <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
+                {demoHighlightUndoRevert ? "Next: " : ""}
                 {activeDispatchEdit.kind === "skip" ? "Undo" : "Revert"}
               </button>
             </div>
@@ -489,7 +521,7 @@ export function ItineraryStrip({
                     aria-label={
                       isStart
                         ? `Start: ${item.stop.name} — view stop details`
-                        : `Stop ${item.stop.code}: ${item.stop.name}${isReplacedStop ? " (Replaced)" : isDemoTargetRow ? " (Canceled in demo)" : ""} — open stop actions`
+                        : `Stop ${item.stop.code}: ${item.stop.name}${isReplacedStop ? " (Replaced)" : isDemoTargetRow ? " (Guided demo next step)" : ""} — open stop actions`
                     }
                     onClick={(e) =>
                       onSelectDeliveryStop?.(
@@ -501,7 +533,9 @@ export function ItineraryStrip({
                       isSelected
                         ? "bg-indigo-100/90 border border-indigo-500 ring-1 ring-indigo-500/35"
                         : isDemoTargetRow
-                          ? "bg-amber-50/95 border border-amber-400 hover:bg-amber-100/80"
+                          ? demoHighlightStopTone === "indigo"
+                            ? "demo-next-ring bg-indigo-50/95 border border-indigo-500 hover:bg-indigo-100/80"
+                            : "demo-next-ring bg-amber-50/95 border border-amber-400 hover:bg-amber-100/80"
                           : isReplacedStop
                             ? "bg-indigo-100/80 border border-indigo-300 hover:bg-indigo-100"
                             : "border border-transparent hover:bg-slate-200/60"
@@ -525,8 +559,14 @@ export function ItineraryStrip({
                             {item.stop.shortName}
                           </span>
                           {isDemoTargetRow && (
-                            <span className="shrink-0 rounded bg-amber-100 border border-amber-300 px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wide text-amber-900">
-                              Canceled
+                            <span
+                              className={`shrink-0 rounded border px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wide ${
+                                demoHighlightStopTone === "indigo"
+                                  ? "bg-indigo-600 border-indigo-600 text-white"
+                                  : "bg-amber-100 border-amber-300 text-amber-900"
+                              }`}
+                            >
+                              {demoHighlightStopBadge ?? "Next"}
                             </span>
                           )}
                           {isReplacedStop && (

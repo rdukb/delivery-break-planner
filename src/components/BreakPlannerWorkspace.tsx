@@ -35,13 +35,14 @@ import {
   ROUTE_LOAD_FILTER_RESET,
   SAMPLE_SCENARIO_CONFIG,
   capturePreDemoSnapshot,
+  deriveGuidedDemoState,
   deriveProposedReplacementPreview,
   deriveProposedSkipPreview,
-  deriveSamplePromptState,
   findSampleSafewayCandidate,
   formatCurrentEditSummary,
   getDefaultBreakdownExpanded,
   getDefaultItineraryCompact,
+  type GuidedDemoStage,
   type PreDemoPlannerSnapshot,
 } from "@/lib/workspaceUi";
 import {
@@ -207,16 +208,16 @@ export function BreakPlannerWorkspace({
   // Screen-reader polite status announcement
   const [announcement, setAnnouncement] = useState<string>("");
 
-  // Optional 30-second demo state + pre-demo planner snapshot (never auto-launched; 0-call exit/replay)
+  // Optional 3-chapter guided demo state + pre-demo planner snapshot (never auto-launched; 0-call exit/replay)
   const [isSampleActive, setIsSampleActive] = useState<boolean>(false);
-  const [isSampleDismissed, setIsSampleDismissed] = useState<boolean>(false);
+  const [demoStage, setDemoStage] = useState<GuidedDemoStage>("ch1_add_break");
   const [sampleSafewayPlaceId, setSampleSafewayPlaceId] = useState<
     string | null
   >(null);
-  const [sampleBudgetFallbackApplied, setSampleBudgetFallbackApplied] =
-    useState<boolean>(false);
   const [preDemoSnapshot, setPreDemoSnapshot] =
     useState<PreDemoPlannerSnapshot | null>(null);
+  const [demoScrollSafewaySeq, setDemoScrollSafewaySeq] = useState<number>(0);
+  const safewayCardRef = useRef<HTMLElement | null>(null);
 
   // Effective route (baseline cached preset, OR spliced with live Replace, OR bridged with live Skip)
   const effectiveRoute = useMemo(() => {
@@ -305,19 +306,14 @@ export function BreakPlannerWorkspace({
     setPreEditAddedTarget(null);
     setPreEditPreviewTarget(null);
     setCandidateCheckError(null);
-    setIsSampleActive(false);
-    setIsSampleDismissed(false);
-    setSampleSafewayPlaceId(null);
-    setSampleBudgetFallbackApplied(false);
-    setPreDemoSnapshot(null);
     setIsItineraryCompact(
       getDefaultItineraryCompact(presets[nextPresetId].legs.length)
     );
     setIsBreakdownExpanded(getDefaultBreakdownExpanded());
   };
 
-  // Loads the 30-second demo cleanly from the offline cache (0 OSRM calls),
-  // preserving the original pre-demo snapshot across replays.
+  // Loads the 3-chapter guided demo cleanly from the offline cache (0 OSRM calls),
+  // with NO break added and NO delivery edits, preserving the original pre-demo snapshot across replays.
   const launchOrReplayDemo = (isReplay: boolean) => {
     const preservedSnapshot = capturePreDemoSnapshot(
       {
@@ -355,27 +351,33 @@ export function BreakPlannerWorkspace({
     setSlackMin(SAMPLE_SCENARIO_CONFIG.slackMin);
     setMinStopMin(SAMPLE_SCENARIO_CONFIG.minStopMin);
     setSkipStopIndex(SAMPLE_SCENARIO_CONFIG.skipStopIndex);
-
-    if (safeway) {
-      setAddedTarget({
-        placeId: safeway.place.id,
-        legIndex: SAMPLE_SCENARIO_CONFIG.safewayLegIndex,
-      });
-      setSampleSafewayPlaceId(safeway.place.id);
-    }
-
+    setReplaceStopIndex(SAMPLE_SCENARIO_CONFIG.replaceStopIndex);
+    setSelectedLandmarkId(UNCACHED_REPLACEMENT_LANDMARKS[0].id);
+    setSampleSafewayPlaceId(safeway?.place.id ?? null);
+    setDemoStage("ch1_add_break");
     setIsSampleActive(true);
-    setIsSampleDismissed(false);
-    setSampleBudgetFallbackApplied(false);
+    setDemoScrollSafewaySeq((n) => n + 1);
     setAnnouncement(
       isReplay
-        ? "Replayed 30-second demo from offline cache (0 OSRM calls): Safeway (1305 S Winchester Blvd, Leg 9) has 9 min 37 sec available. Select Stop 6 on the map or in the itinerary."
-        : "Loaded 30-second demo from offline cache (0 OSRM calls): You have 9 min 37 sec at Safeway, just short of your 10-minute break. Dispatch canceled Stop 6. Select Stop 6 on the map or in the itinerary."
+        ? "Replayed guided demo from Chapter 1 (0 OSRM calls): 10-stop route at 12 min slack and 10 min minimum with no break added. Preview Safeway (1305 S Winchester Blvd, Leg 9) to begin."
+        : "Started guided demo (0 OSRM calls): 10-stop route at 12 min slack and 10 min minimum with no break added. Chapter 1 of 3: Preview Safeway (1305 S Winchester Blvd, Leg 9)."
     );
   };
 
   const handleTrySample = () => launchOrReplayDemo(false);
   const handleReplayDemo = () => launchOrReplayDemo(true);
+
+  // Scroll Safeway (1305 S Winchester Blvd, Leg 9) into view at the start of Chapter 1 without previewing or adding it
+  useEffect(() => {
+    if (!isSampleActive || demoScrollSafewaySeq === 0) return;
+    const raf = requestAnimationFrame(() => {
+      safewayCardRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [isSampleActive, demoScrollSafewaySeq]);
 
   // Instant 0-OSRM exit from demo mode back to the exact pre-demo planner snapshot
   const handleExitDemoToPlanner = () => {
@@ -387,9 +389,8 @@ export function BreakPlannerWorkspace({
     setImportError(null);
     setCandidateCheckError(null);
     setIsSampleActive(false);
-    setIsSampleDismissed(false);
+    setDemoStage("ch1_add_break");
     setSampleSafewayPlaceId(null);
-    setSampleBudgetFallbackApplied(false);
     setPreDemoSnapshot(null);
 
     if (snap) {
@@ -413,7 +414,7 @@ export function BreakPlannerWorkspace({
       setSkipStopIndex(snap.skipStopIndex);
       setRouteSessionVersion((v) => v + 1);
       setAnnouncement(
-        "Exited 30-second demo and restored your previous planner route and settings (0 OSRM calls)."
+        "Exited guided demo and restored your previous planner route, settings, and break (0 OSRM calls)."
       );
       return;
     }
@@ -424,17 +425,7 @@ export function BreakPlannerWorkspace({
     setMinStopMin(PLANNER_DEFAULT_BUDGET.minStopMin);
     resetRouteInteractionState(defaultPresetId);
     setRouteSessionVersion((v) => v + 1);
-    setAnnouncement("Exited 30-second demo and returned to planner.");
-  };
-
-  const handleApplySampleBudgetFallback = () => {
-    setSlackMin(SAMPLE_SCENARIO_CONFIG.fallbackSlackMin);
-    setSampleBudgetFallbackApplied(true);
-    setActiveDispatchPanel("none");
-    setDispatchEditError(null);
-    setAnnouncement(
-      "Set Overall Slack to 15 min as a budget change (not a dispatch change). Route stops remain unchanged."
-    );
+    setAnnouncement("Exited guided demo and returned to planner.");
   };
 
   const handleSelectPreset = (presetId: PresetId) => {
@@ -979,7 +970,6 @@ export function BreakPlannerWorkspace({
       setStopSelection(closeSelectedStop());
       setIsBreakdownExpanded(getDefaultBreakdownExpanded());
       setDispatchEditError(null);
-      setSampleBudgetFallbackApplied(false);
       setRouteSessionVersion((v) => v + 1);
       setAnnouncement(
         `Skipped Stop ${skipResult.skippedStop.code} (${skipResult.skippedStop.shortName}) and bridged Stop ${skipResult.prevStop.code} to Stop ${skipResult.nextStop.code} via live OSRM (${skipResult.liveCallsMade} live ${skipResult.liveCallsMade === 1 ? "call" : "calls"}).`
@@ -1032,6 +1022,33 @@ export function BreakPlannerWorkspace({
     setDispatchEditError(null);
     setCandidateCheckError(null);
     setRouteSessionVersion((v) => v + 1);
+
+    // Advance guided walkthrough strictly when the user completes Chapter 2 Undo or Chapter 3 Revert
+    const hasSafewayOnLeg9 =
+      sampleSafewayPlaceId !== null &&
+      addedTarget?.placeId === sampleSafewayPlaceId &&
+      addedTarget?.legIndex === SAMPLE_SCENARIO_CONFIG.safewayLegIndex;
+    if (isSampleActive && hasSafewayOnLeg9) {
+      if (
+        demoStage === "ch2_skip_and_undo" &&
+        activeDispatchEdit.kind === "skip" &&
+        activeDispatchEdit.skippedStopIndex ===
+          SAMPLE_SCENARIO_CONFIG.skipStopIndex
+      ) {
+        setDemoStage("ch3_replace_and_revert");
+        setSelectedLandmarkId(UNCACHED_REPLACEMENT_LANDMARKS[0].id);
+      } else if (
+        demoStage === "ch3_replace_and_revert" &&
+        activeDispatchEdit.kind === "replace" &&
+        activeDispatchEdit.replacedStopIndex ===
+          SAMPLE_SCENARIO_CONFIG.replaceStopIndex &&
+        activeDispatchEdit.replacementStop.name ===
+          SAMPLE_SCENARIO_CONFIG.replaceLandmarkName
+      ) {
+        setDemoStage("complete");
+      }
+    }
+
     if (source === "keyboard") {
       focusOriginStopControl(originStopIndex);
     }
@@ -1158,6 +1175,16 @@ export function BreakPlannerWorkspace({
     setPreviewTarget(null);
     setPreEditPreviewTarget(null);
     setRouteFitRequestId((n) => n + 1);
+    if (
+      isSampleActive &&
+      demoStage === "ch1_add_break" &&
+      sampleSafewayPlaceId !== null &&
+      candidate.place.id === sampleSafewayPlaceId &&
+      legIndex === SAMPLE_SCENARIO_CONFIG.safewayLegIndex &&
+      !activeDispatchEdit
+    ) {
+      setDemoStage("ch2_skip_and_undo");
+    }
     setAnnouncement(
       `Added ${candidate.place.name} as a break on ${legOpt.legLabel}. Fixed delivery stop order unchanged.`
     );
@@ -1172,41 +1199,66 @@ export function BreakPlannerWorkspace({
     setAddedTarget(null);
     setPreEditBreakTimeLeftSec(null);
     setPreEditAddedTarget(null);
-    setIsSampleActive(false);
-    setPreDemoSnapshot(null);
+    // Keep guided demo active and preserve preDemoSnapshot so clicking Remove never strands the user
   };
 
-  const samplePrompt = useMemo(
+  const guidedDemo = useMemo(
     () =>
-      deriveSamplePromptState({
-        isSampleActive,
-        isSampleDismissed,
-        activeDispatchEdit,
-        addedBreak,
+      deriveGuidedDemoState({
+        isDemoActive: isSampleActive,
+        stage: demoStage,
+        activePresetId,
+        slackMin,
+        minStopMin,
         sampleSafewayPlaceId,
+        previewBreak,
+        addedBreak,
+        activeDispatchEdit,
+        activeDispatchPanel,
         selectedStopIndex: stopSelection.selectedStopIndex,
         selectedStopMode: stopSelection.mode,
-        hasSkipRoutingError:
-          stopSelection.mode === "skip" && Boolean(dispatchEditError),
-        budgetFallbackApplied: sampleBudgetFallbackApplied,
+        replaceStopIndex,
+        selectedLandmarkId,
+        dispatchEditError,
+        preEditBreakTimeLeftSec,
       }),
     [
       isSampleActive,
-      isSampleDismissed,
-      activeDispatchEdit,
-      addedBreak,
+      demoStage,
+      activePresetId,
+      slackMin,
+      minStopMin,
       sampleSafewayPlaceId,
+      previewBreak,
+      addedBreak,
+      activeDispatchEdit,
+      activeDispatchPanel,
       stopSelection.selectedStopIndex,
       stopSelection.mode,
+      replaceStopIndex,
+      selectedLandmarkId,
       dispatchEditError,
-      sampleBudgetFallbackApplied,
+      preEditBreakTimeLeftSec,
     ]
   );
 
   const demoHighlightStopIndex =
-    samplePrompt?.phase === "prompt_select_stop"
+    guidedDemo?.targetControl === "stop6_select"
       ? SAMPLE_SCENARIO_CONFIG.skipStopIndex
-      : null;
+      : guidedDemo?.targetControl === "stop5_select"
+        ? SAMPLE_SCENARIO_CONFIG.replaceStopIndex
+        : null;
+  const demoHighlightStopTone: "amber" | "indigo" =
+    guidedDemo?.targetControl === "stop5_select" ? "indigo" : "amber";
+  const demoHighlightStopBadge =
+    guidedDemo?.targetControl === "stop6_select"
+      ? "Next: Select Stop 6"
+      : guidedDemo?.targetControl === "stop5_select"
+        ? "Next: Select Stop 5"
+        : null;
+  const demoHighlightUndoRevert =
+    guidedDemo?.targetControl === "dispatch_undo" ||
+    guidedDemo?.targetControl === "dispatch_revert";
 
   // Compact in-popup Skip confirmation state (anchored directly on the selected map pin)
   const skipConfirmState = useMemo<StopPopupSkipConfirmState | null>(() => {
@@ -1311,6 +1363,7 @@ export function BreakPlannerWorkspace({
         addedBreak={addedBreak}
         onRemoveAddedBreak={handleRemoveAddedBreak}
         activeDispatchEdit={activeDispatchEdit}
+        isDemoMode={isSampleActive}
       />
 
       {importError && (
@@ -1391,6 +1444,15 @@ export function BreakPlannerWorkspace({
             onRemoveAddedBreak={handleRemoveAddedBreak}
             onDismissPreview={handleDismissPreview}
             demoHighlightStopIndex={demoHighlightStopIndex}
+            demoHighlightStopTone={demoHighlightStopTone}
+            demoHighlightStopBadge={
+              guidedDemo?.targetControl === "stop6_select"
+                ? "Next: Skip"
+                : guidedDemo?.targetControl === "stop5_select"
+                  ? "Next: Replace"
+                  : null
+            }
+            demoHighlightUndoRevert={demoHighlightUndoRevert}
           />
 
           {/* Replacement Landmark Panel in the sidebar (Skip confirms inline on the map pin popup) */}
@@ -1414,6 +1476,14 @@ export function BreakPlannerWorkspace({
               error={dispatchEditError}
               focusRequestId={replacePanelFocusRequestId}
               errorFocusRequestId={replaceErrorFocusRequestId}
+              demoHighlightLandmarkId={
+                guidedDemo?.targetControl === "landmark_sjcc"
+                  ? SAMPLE_SCENARIO_CONFIG.replaceLandmarkId
+                  : null
+              }
+              demoHighlightApply={
+                guidedDemo?.targetControl === "replace_apply"
+              }
               onApply={handleApplyReplacement}
               onRetry={handleApplyReplacement}
               onClose={handleCloseReplacePanel}
@@ -1631,6 +1701,23 @@ export function BreakPlannerWorkspace({
                   const isPreviewed =
                     previewCandidate?.place.id === candidate.place.id;
                   const isAdded = addedBreak?.placeId === candidate.place.id;
+                  const isDemoSafeway =
+                    sampleSafewayPlaceId !== null &&
+                    candidate.place.id === sampleSafewayPlaceId;
+                  const demoHighlightAction =
+                    isDemoSafeway &&
+                    guidedDemo?.targetControl === "safeway_preview"
+                      ? ("preview" as const)
+                      : isDemoSafeway &&
+                          guidedDemo?.targetControl === "safeway_add"
+                        ? ("add" as const)
+                        : null;
+                  const isDimmedForDemo =
+                    Boolean(
+                      guidedDemo &&
+                        (guidedDemo.targetControl === "safeway_preview" ||
+                          guidedDemo.targetControl === "safeway_add")
+                    ) && !isDemoSafeway;
                   return (
                     <CandidateCard
                       key={candidate.place.id}
@@ -1639,6 +1726,9 @@ export function BreakPlannerWorkspace({
                       minStopSec={minStopMin * 60}
                       isPreviewed={isPreviewed}
                       isAdded={isAdded}
+                      demoHighlightAction={demoHighlightAction}
+                      isDimmedForDemo={isDimmedForDemo}
+                      cardRef={isDemoSafeway ? safewayCardRef : undefined}
                       checkingLiveLegKey={checkingLiveLegKey}
                       onCheckLiveLeg={
                         activeDispatchEdit
@@ -1712,12 +1802,13 @@ export function BreakPlannerWorkspace({
           stopPopupFocusRequestId={stopPopupFocusRequestId}
           skipConfirmState={skipConfirmState}
           activeDispatchEdit={activeDispatchEdit}
-          demoPrompt={samplePrompt}
+          guidedDemo={guidedDemo}
           isDemoMode={isSampleActive}
           demoHighlightStopIndex={demoHighlightStopIndex}
+          demoHighlightStopTone={demoHighlightStopTone}
+          demoHighlightStopBadge={demoHighlightStopBadge}
           onExitDemoToPlanner={handleExitDemoToPlanner}
           onReplayDemo={handleReplayDemo}
-          onApplySampleBudgetFallback={handleApplySampleBudgetFallback}
           onSelectDeliveryStop={handleSelectDeliveryStop}
           onCloseStopPopup={handleCloseStopPopup}
           onStartSkipFromStopPopup={handleStartSkipFromStopPopup}

@@ -11,21 +11,17 @@ import {
   type RouteFetcher,
 } from "@/lib/replaceDelivery";
 import {
-  DEMO_APPLY_SKIP_COPY,
-  DEMO_COMPLETE_COPY,
-  DEMO_SELECT_SKIP_IN_POPUP_COPY,
-  DEMO_START_HINT_COPY,
+  GUIDED_DEMO_COMPLETE_COPY,
   PLANNER_DEFAULT_BUDGET,
   ROUTE_LOAD_FILTER_RESET,
   SAMPLE_SCENARIO_CONFIG,
   capturePreDemoSnapshot,
   collectRouteFitCoordinates,
+  deriveGuidedDemoState,
   deriveProposedReplacementPreview,
   deriveProposedSkipPreview,
-  deriveSamplePromptState,
   findSampleSafewayCandidate,
   formatCurrentEditSummary,
-  formatDemoCompleteCopy,
   getDefaultBreakdownExpanded,
   getDefaultItineraryCompact,
   getItineraryDispatchControlVisibility,
@@ -364,20 +360,29 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(skipRes.skip.skippedStop.code).toBe("6");
   });
 
-  it("sets up Try a sample from cache (0 fetch calls) with Safeway 1305 S Winchester Blvd (Leg 9) as Tight 9m 37s and transitions cleanly through Skip, Undo, Failure Fallback, and Dismiss", async () => {
+  it("guides through all 3 chapters (Add Safeway -> Skip & Undo Stop 6 -> Replace & Revert Stop 5) and handles routing errors and off-script recovery", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const cache10 = loadAllRouteCaches()[SAMPLE_SCENARIO_CONFIG.presetId];
 
-    // 1. Normal load -> prompt is null (never auto-launches)
+    // 1. Normal load -> guide is null (never auto-launches)
     expect(
-      deriveSamplePromptState({
-        isSampleActive: false,
-        isSampleDismissed: false,
-        activeDispatchEdit: null,
-        addedBreak: null,
+      deriveGuidedDemoState({
+        isDemoActive: false,
+        stage: "ch1_add_break",
+        activePresetId: "campbell-4-deliveries",
+        slackMin: 12,
+        minStopMin: 10,
         sampleSafewayPlaceId: null,
-        hasSkipRoutingError: false,
-        budgetFallbackApplied: false,
+        previewBreak: null,
+        addedBreak: null,
+        activeDispatchEdit: null,
+        activeDispatchPanel: "none",
+        selectedStopIndex: null,
+        selectedStopMode: "overview",
+        replaceStopIndex: 5,
+        selectedLandmarkId: UNCACHED_REPLACEMENT_LANDMARKS[0].id,
+        dispatchEditError: null,
+        preEditBreakTimeLeftSec: null,
       })
     ).toBeNull();
 
@@ -389,7 +394,6 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     if (!safeway) return;
 
-    // Evaluate under 12m slack / 10m min stop -> Tight with 9 min 37 sec available
     const evaluated = evaluateAllCandidates(
       cache10.candidates,
       cache10.baselineLegs,
@@ -412,132 +416,99 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
       )
     ).toBe("9 min 37 sec available (10 min minimum)");
 
-    // 3. Initial sample prompt matches exact 2C Start copy (using real Safeway time)
-    const initialPrompt = deriveSamplePromptState({
-      isSampleActive: true,
-      isSampleDismissed: false,
-      activeDispatchEdit: null,
-      addedBreak: {
-        placeId: safeway.place.id,
-        placeName: safeway.place.name,
-        primaryCategory: safeway.place.primaryCategory,
-        legIndex: 9,
-        addedDriveSec: safewayEval!.addedDriveSec,
-        timeLeftSec: safewayEval!.timeLeftSec,
-        fitStatus: "tight",
-        geometry: null,
-      },
+    const safewayBreak = {
+      placeId: safeway.place.id,
+      placeName: safeway.place.name,
+      primaryCategory: safeway.place.primaryCategory,
+      legIndex: 9 as const,
+      addedDriveSec: safewayEval!.addedDriveSec,
+      timeLeftSec: safewayEval!.timeLeftSec,
+      fitStatus: "tight" as const,
+      geometry: null,
+    };
+
+    const baseArgs = {
+      isDemoActive: true,
+      activePresetId: SAMPLE_SCENARIO_CONFIG.presetId,
+      slackMin: SAMPLE_SCENARIO_CONFIG.slackMin,
+      minStopMin: SAMPLE_SCENARIO_CONFIG.minStopMin,
       sampleSafewayPlaceId: safeway.place.id,
+      previewBreak: null,
+      addedBreak: null,
+      activeDispatchEdit: null,
+      activeDispatchPanel: "none" as const,
       selectedStopIndex: null,
-      selectedStopMode: "overview",
-      hasSkipRoutingError: false,
-      budgetFallbackApplied: false,
-    });
-    expect(initialPrompt?.phase).toBe("prompt_select_stop");
-    expect(initialPrompt?.message).toBe(
-      "You have 9 min 37 sec at Safeway, just short of your 10-minute break. Dispatch canceled Stop 6. Select it on the map."
-    );
-    expect(initialPrompt?.message).toBe(DEMO_START_HINT_COPY);
+      selectedStopMode: "overview" as const,
+      replaceStopIndex: 5,
+      selectedLandmarkId: UNCACHED_REPLACEMENT_LANDMARKS[0].id,
+      dispatchEditError: null,
+      preEditBreakTimeLeftSec: null,
+    };
 
-    // 3b. Selecting Stop 6 transitions cleanly through single-hint popup steps
-    const popupOverviewPrompt = deriveSamplePromptState({
-      isSampleActive: true,
-      isSampleDismissed: false,
-      activeDispatchEdit: null,
-      addedBreak: {
-        placeId: safeway.place.id,
-        placeName: safeway.place.name,
-        primaryCategory: safeway.place.primaryCategory,
-        legIndex: 9,
-        addedDriveSec: safewayEval!.addedDriveSec,
-        timeLeftSec: safewayEval!.timeLeftSec,
-        fitStatus: "tight",
-        geometry: null,
-      },
-      sampleSafewayPlaceId: safeway.place.id,
+    // --- CHAPTER 1: Starts with NO break added -> Preview Safeway -> Add Break ---
+    const ch1Preview = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch1_add_break",
+    });
+    expect(ch1Preview?.progressLabel).toBe("1 of 3");
+    expect(ch1Preview?.stepId).toBe("ch1_preview_safeway");
+    expect(ch1Preview?.targetControl).toBe("safeway_preview");
+
+    const ch1Add = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch1_add_break",
+      previewBreak: safewayBreak,
+    });
+    expect(ch1Add?.progressLabel).toBe("1 of 3");
+    expect(ch1Add?.stepId).toBe("ch1_add_safeway");
+    expect(ch1Add?.targetControl).toBe("safeway_add");
+    expect(ch1Add?.message).toContain("9 min 37 sec");
+
+    // --- CHAPTER 2: Skip Stop 6 & Undo ---
+    const ch2Select = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch2_skip_and_undo",
+      addedBreak: safewayBreak,
+    });
+    expect(ch2Select?.progressLabel).toBe("2 of 3");
+    expect(ch2Select?.stepId).toBe("ch2_select_stop6");
+    expect(ch2Select?.targetControl).toBe("stop6_select");
+    expect(ch2Select?.message).toContain("9 min 37 sec");
+
+    const ch2ClickSkip = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch2_skip_and_undo",
+      addedBreak: safewayBreak,
       selectedStopIndex: 6,
       selectedStopMode: "overview",
-      hasSkipRoutingError: false,
-      budgetFallbackApplied: false,
     });
-    expect(popupOverviewPrompt?.phase).toBe("prompt_skip_in_popup");
-    expect(popupOverviewPrompt?.message).toBe(DEMO_SELECT_SKIP_IN_POPUP_COPY);
+    expect(ch2ClickSkip?.stepId).toBe("ch2_click_skip");
+    expect(ch2ClickSkip?.targetControl).toBe("stop6_skip");
 
-    const popupSkipConfirmPrompt = deriveSamplePromptState({
-      isSampleActive: true,
-      isSampleDismissed: false,
-      activeDispatchEdit: null,
-      addedBreak: {
-        placeId: safeway.place.id,
-        placeName: safeway.place.name,
-        primaryCategory: safeway.place.primaryCategory,
-        legIndex: 9,
-        addedDriveSec: safewayEval!.addedDriveSec,
-        timeLeftSec: safewayEval!.timeLeftSec,
-        fitStatus: "tight",
-        geometry: null,
-      },
-      sampleSafewayPlaceId: safeway.place.id,
+    const ch2ApplySkip = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch2_skip_and_undo",
+      addedBreak: safewayBreak,
       selectedStopIndex: 6,
       selectedStopMode: "skip",
-      hasSkipRoutingError: false,
-      budgetFallbackApplied: false,
     });
-    expect(popupSkipConfirmPrompt?.phase).toBe("prompt_apply_skip");
-    expect(popupSkipConfirmPrompt?.message).toBe(DEMO_APPLY_SKIP_COPY);
+    expect(ch2ApplySkip?.stepId).toBe("ch2_apply_skip");
+    expect(ch2ApplySkip?.targetControl).toBe("stop6_apply_skip");
 
-    // 4. Live routing failure keeps demo incomplete (never shows completion copy), keeps route intact, offers fallback
-    const failedPrompt = deriveSamplePromptState({
-      isSampleActive: true,
-      isSampleDismissed: false,
-      activeDispatchEdit: null,
-      addedBreak: {
-        placeId: safeway.place.id,
-        placeName: safeway.place.name,
-        primaryCategory: safeway.place.primaryCategory,
-        legIndex: 9,
-        addedDriveSec: safewayEval!.addedDriveSec,
-        timeLeftSec: safewayEval!.timeLeftSec,
-        fitStatus: "tight",
-        geometry: null,
-      },
-      sampleSafewayPlaceId: safeway.place.id,
+    // Live routing failure must NEVER advance or mark complete
+    const ch2Failed = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch2_skip_and_undo",
+      addedBreak: safewayBreak,
       selectedStopIndex: 6,
       selectedStopMode: "skip",
-      hasSkipRoutingError: true,
-      budgetFallbackApplied: false,
+      dispatchEditError: "OSRM timeout",
     });
-    expect(failedPrompt?.phase).toBe("routing_failed");
-    expect(failedPrompt?.message).not.toContain("same Safeway break now fits");
-    if (failedPrompt?.phase === "routing_failed") {
-      expect(failedPrompt.fallbackSlackMin).toBe(15);
-    }
+    expect(ch2Failed?.stepId).toBe("routing_failed");
+    expect(ch2Failed?.isRoutingError).toBe(true);
+    expect(ch2Failed?.stage).toBe("ch2_skip_and_undo");
 
-    const budgetFallbackPrompt = deriveSamplePromptState({
-      isSampleActive: true,
-      isSampleDismissed: false,
-      activeDispatchEdit: null,
-      addedBreak: {
-        placeId: safeway.place.id,
-        placeName: safeway.place.name,
-        primaryCategory: safeway.place.primaryCategory,
-        legIndex: 9,
-        addedDriveSec: safewayEval!.addedDriveSec,
-        timeLeftSec: 757,
-        fitStatus: "fits",
-        geometry: null,
-      },
-      sampleSafewayPlaceId: safeway.place.id,
-      hasSkipRoutingError: false,
-      budgetFallbackApplied: true,
-    });
-    expect(budgetFallbackPrompt?.phase).toBe("budget_fallback");
-    expect(budgetFallbackPrompt?.message).not.toContain(
-      "same Safeway break now fits"
-    );
-    expect(budgetFallbackPrompt?.message).toMatch(/budget change, not a dispatch change/i);
-
-    // 5. Successful live skip of Stop 6 -> renders exact 2C completion copy using calculated time
+    // Successful Skip of Stop 6 guides to Undo with calculated ~13 minutes
     const okFetcher: RouteFetcher = vi.fn(async (waypoints) => ({
       ok: true as const,
       durationSec: 210,
@@ -553,67 +524,120 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(skipRes.ok).toBe(true);
     if (!skipRes.ok) return;
 
-    const afterSkipPrompt = deriveSamplePromptState({
-      isSampleActive: true,
-      isSampleDismissed: false,
+    const ch2Undo = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch2_skip_and_undo",
       activeDispatchEdit: skipRes.skip,
       addedBreak: {
-        placeId: safeway.place.id,
-        placeName: safeway.place.name,
-        primaryCategory: safeway.place.primaryCategory,
-        legIndex: 9,
-        addedDriveSec: safewayEval!.addedDriveSec,
+        ...safewayBreak,
         timeLeftSec: 785,
         fitStatus: "fits",
-        geometry: null,
       },
-      sampleSafewayPlaceId: safeway.place.id,
-      hasSkipRoutingError: false,
-      budgetFallbackApplied: false,
     });
-    expect(afterSkipPrompt?.phase).toBe("skip_fits");
-    expect(afterSkipPrompt?.message).toBe(
-      "The same Safeway break now fits: about 13 minutes available. Skipping Stop 6 freed up driving time."
-    );
-    expect(afterSkipPrompt?.message).toBe(DEMO_COMPLETE_COPY);
-    expect(formatDemoCompleteCopy(840)).toBe(
-      "The same Safeway break now fits: about 14 minutes available. Skipping Stop 6 freed up driving time."
-    );
+    expect(ch2Undo?.progressLabel).toBe("2 of 3");
+    expect(ch2Undo?.stepId).toBe("ch2_undo_skip");
+    expect(ch2Undo?.targetControl).toBe("dispatch_undo");
+    expect(ch2Undo?.message).toContain("about 13 minutes");
+    expect(ch2Undo?.stage).not.toBe("complete");
 
-    // 6. Undo reverses only the skip and stays in demo mode (returns to Start hint)
-    const afterUndoPrompt = deriveSamplePromptState({
-      isSampleActive: true,
-      isSampleDismissed: false,
-      activeDispatchEdit: null,
+    // --- CHAPTER 3: Replace Stop 5 with San Jose City College & Revert ---
+    const ch3Select = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch3_replace_and_revert",
+      addedBreak: safewayBreak,
+    });
+    expect(ch3Select?.progressLabel).toBe("3 of 3");
+    expect(ch3Select?.stepId).toBe("ch3_select_stop5");
+    expect(ch3Select?.targetControl).toBe("stop5_select");
+    expect(ch3Select?.message).toContain("Stop 6 is back");
+
+    const ch3ClickReplace = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch3_replace_and_revert",
+      addedBreak: safewayBreak,
+      selectedStopIndex: 5,
+    });
+    expect(ch3ClickReplace?.stepId).toBe("ch3_click_replace");
+    expect(ch3ClickReplace?.targetControl).toBe("stop5_replace");
+
+    const ch3ChooseLandmark = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch3_replace_and_revert",
+      addedBreak: safewayBreak,
+      activeDispatchPanel: "replace",
+      replaceStopIndex: 5,
+      selectedLandmarkId: "uncached-campbell-park",
+    });
+    expect(ch3ChooseLandmark?.stepId).toBe("ch3_choose_landmark");
+    expect(ch3ChooseLandmark?.targetControl).toBe("landmark_sjcc");
+
+    const ch3ApplyReplace = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch3_replace_and_revert",
+      addedBreak: safewayBreak,
+      activeDispatchPanel: "replace",
+      replaceStopIndex: 5,
+      selectedLandmarkId: "uncached-sjcc",
+    });
+    expect(ch3ApplyReplace?.stepId).toBe("ch3_apply_replace");
+    expect(ch3ApplyReplace?.targetControl).toBe("replace_apply");
+
+    const sjcc = UNCACHED_REPLACEMENT_LANDMARKS.find(
+      (l) => l.id === "uncached-sjcc"
+    )!;
+    const slowFetcher: RouteFetcher = vi.fn(async (waypoints) => ({
+      ok: true as const,
+      durationSec: 573,
+      distanceMeters: 4200,
+      geometry: { type: "LineString" as const, coordinates: [...waypoints] },
+    }));
+    const replaceRes = await executeReplaceDelivery({
+      stops: cache10.stops,
+      baselineLegs: cache10.baselineLegs,
+      stopIndex: 5,
+      replacementLandmark: sjcc,
+      routeFetcher: slowFetcher,
+    });
+    expect(replaceRes.ok).toBe(true);
+    if (!replaceRes.ok) return;
+
+    const ch3Revert = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch3_replace_and_revert",
+      activeDispatchEdit: { kind: "replace", ...replaceRes.replacement },
       addedBreak: {
-        placeId: safeway.place.id,
-        placeName: safeway.place.name,
-        primaryCategory: safeway.place.primaryCategory,
-        legIndex: 9,
-        addedDriveSec: safewayEval!.addedDriveSec,
-        timeLeftSec: safewayEval!.timeLeftSec,
-        fitStatus: "tight",
-        geometry: null,
+        ...safewayBreak,
+        timeLeftSec: -258,
+        fitStatus: "over_budget",
       },
-      sampleSafewayPlaceId: safeway.place.id,
-      hasSkipRoutingError: false,
-      budgetFallbackApplied: false,
+      preEditBreakTimeLeftSec: 577,
     });
-    expect(afterUndoPrompt?.phase).toBe("prompt_select_stop");
-    expect(afterUndoPrompt?.message).toBe(DEMO_START_HINT_COPY);
+    expect(ch3Revert?.progressLabel).toBe("3 of 3");
+    expect(ch3Revert?.stepId).toBe("ch3_revert_replace");
+    expect(ch3Revert?.targetControl).toBe("dispatch_revert");
+    expect(ch3Revert?.message).toContain("9 min 37 sec");
+    expect(ch3Revert?.message).toContain("Over by 4 min");
+    expect(ch3Revert?.message).toContain("Revert");
 
-    // 7. Dismissing hides prompt cleanly
-    expect(
-      deriveSamplePromptState({
-        isSampleActive: true,
-        isSampleDismissed: true,
-        activeDispatchEdit: skipRes.skip,
-        addedBreak: null,
-        sampleSafewayPlaceId: safeway.place.id,
-        hasSkipRoutingError: false,
-        budgetFallbackApplied: false,
-      })
-    ).toBeNull();
+    // --- COMPLETE (only after Revert succeeds) ---
+    const completed = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "complete",
+      addedBreak: safewayBreak,
+    });
+    expect(completed?.progressLabel).toBe("Complete");
+    expect(completed?.stepId).toBe("complete");
+    expect(completed?.message).toBe(GUIDED_DEMO_COMPLETE_COPY);
+
+    // --- OFF-SCRIPT RECOVERY (e.g. removing Safeway during Ch 2 never exits or advances) ---
+    const removedMidDemo = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch2_skip_and_undo",
+      addedBreak: null,
+    });
+    expect(removedMidDemo?.stepId).toBe("off_script");
+    expect(removedMidDemo?.isOffScript).toBe(true);
+    expect(removedMidDemo?.stage).toBe("ch2_skip_and_undo");
   });
 
   it("snapshots prior planner state on demo entry, preserves it across Replay demo, and restores cleanly on Back to planner with 0 fetch calls", () => {

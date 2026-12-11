@@ -29,6 +29,8 @@ interface ReplaceDeliveryPanelProps {
   error: string | null;
   focusRequestId?: number;
   errorFocusRequestId?: number;
+  demoHighlightLandmarkId?: string | null;
+  demoHighlightApply?: boolean;
   onApply: (source?: StopActivationSource) => void;
   onRetry: (source?: StopActivationSource) => void;
   onClose: (source?: StopActivationSource) => void;
@@ -47,14 +49,27 @@ export function ReplaceDeliveryPanel({
   error,
   focusRequestId = 0,
   errorFocusRequestId = 0,
+  demoHighlightLandmarkId = null,
+  demoHighlightApply = false,
   onApply,
   onRetry,
   onClose,
 }: ReplaceDeliveryPanelProps) {
   const landmarkFieldsetRef = useRef<HTMLFieldSetElement | null>(null);
+  const demoLandmarkLabelRef = useRef<HTMLLabelElement | null>(null);
   const retryButtonRef = useRef<HTMLButtonElement | null>(null);
   const lastHandledFocusIdRef = useRef<number>(0);
   const lastHandledErrorFocusIdRef = useRef<number>(0);
+
+  // Bring the guided-demo target landmark comfortably into view inside the scrollable panel
+  useEffect(() => {
+    if (demoHighlightLandmarkId && demoLandmarkLabelRef.current) {
+      demoLandmarkLabelRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }
+  }, [demoHighlightLandmarkId]);
 
   // Move focus into the replacement landmark radio group when opened via keyboard
   useEffect(() => {
@@ -185,13 +200,21 @@ export function ReplaceDeliveryPanel({
           <div className="space-y-1">
             {UNCACHED_REPLACEMENT_LANDMARKS.map((landmark) => {
               const checked = landmark.id === selectedLandmarkId;
+              const isDemoTargetLandmark =
+                demoHighlightLandmarkId === landmark.id && !checked;
               return (
                 <label
                   key={landmark.id}
+                  ref={isDemoTargetLandmark ? demoLandmarkLabelRef : undefined}
+                  data-demo-next={
+                    isDemoTargetLandmark ? "landmark_sjcc" : undefined
+                  }
                   className={`flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors ${
-                    checked
-                      ? "border-indigo-500 bg-white ring-1 ring-indigo-500/30"
-                      : "border-slate-200 bg-white/80 hover:bg-white"
+                    isDemoTargetLandmark
+                      ? "demo-next-ring border-indigo-600 bg-indigo-50/70"
+                      : checked
+                        ? "border-indigo-500 bg-white ring-1 ring-indigo-500/30"
+                        : "border-slate-200 bg-white/80 hover:bg-white"
                   }`}
                 >
                   <input
@@ -207,9 +230,15 @@ export function ReplaceDeliveryPanel({
                       <span className="font-semibold text-slate-900 truncate">
                         {landmark.name}
                       </span>
-                      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-600">
-                        Uncached
-                      </span>
+                      {isDemoTargetLandmark ? (
+                        <span className="shrink-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                          Next: Choose
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-600">
+                          Uncached
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 flex items-center gap-1 text-[10px] text-slate-500">
                       <MapPin
@@ -302,9 +331,12 @@ export function ReplaceDeliveryPanel({
           <button
             type="button"
             data-testid="replace-apply-button"
+            data-demo-next={demoHighlightApply ? "replace_apply" : undefined}
             onClick={(e) => onApply(e.detail === 0 ? "keyboard" : "pointer")}
             disabled={isLoading}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
+            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 ${
+              demoHighlightApply ? "demo-next-ring" : ""
+            }`}
           >
             {isLoading ? (
               <>

@@ -51,6 +51,7 @@ interface HeaderBarProps {
   addedBreak: BreakInsertionSelection | null;
   onRemoveAddedBreak: () => void;
   activeDispatchEdit: ActiveDispatchEdit | null;
+  isDemoMode?: boolean;
 }
 
 export function HeaderBar({
@@ -70,6 +71,7 @@ export function HeaderBar({
   addedBreak,
   onRemoveAddedBreak,
   activeDispatchEdit,
+  isDemoMode = false,
 }: HeaderBarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const routeFilesRef = useRef<HTMLDivElement | null>(null);
@@ -169,19 +171,25 @@ export function HeaderBar({
             type="button"
             onClick={onTrySample}
             data-testid="try-sample-button"
-            title="Load the cached 10-stop route with 12 min slack, 10 min min stop, and Safeway (Leg 9) added"
+            title="Start the 3-chapter interactive walkthrough on the cached 10-stop route"
             className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 active:bg-indigo-800 transition-colors"
           >
             <Play
               className="h-3 w-3 fill-current shrink-0"
               aria-hidden="true"
             />
-            Try the 30-second demo
+            Try the guided demo
           </button>
         </div>
 
-        {/* Budget Controls: Overall Slack + Min Stop */}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Budget Controls: Overall Slack + Min Stop (gently de-emphasized during walkthrough) */}
+        <div
+          className={`flex flex-wrap items-center gap-2 transition-opacity ${
+            isDemoMode
+              ? "opacity-65 hover:opacity-100 focus-within:opacity-100"
+              : ""
+          }`}
+        >
           {/* Slack Budget Control */}
           <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-1">
             <div className="flex items-center gap-1">
@@ -297,7 +305,13 @@ export function HeaderBar({
       </div>
 
       {/* Row 2: Preset Switcher, Route Details (incl. area name), Active Break Pill, Route Files Menu & Data Details */}
-      <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 border-t border-slate-100 pt-1.5">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 border-t border-slate-100 pt-1.5 transition-opacity ${
+          isDemoMode
+            ? "opacity-70 hover:opacity-100 focus-within:opacity-100"
+            : ""
+        }`}
+      >
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
           {/* Built-in Route Preset Switcher (black/white selected state, distinct focus outline) */}
           <div
@@ -377,9 +391,10 @@ export function HeaderBar({
           )}
         </div>
 
-        {/* Right Side: Active Break Pill (when added), Route Files Menu & Data/Routing Details */}
+        {/* Right Side: Active Break Pill (hidden during demo to avoid repeating the map/itinerary banner), Route Files Menu & Data/Routing Details */}
         <div className="flex flex-wrap items-center gap-1.5">
           {addedBreak &&
+            !isDemoMode &&
             (() => {
               const warning = getActiveBreakWarning(
                 addedBreak.fitStatus,

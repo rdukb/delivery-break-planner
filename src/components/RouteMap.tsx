@@ -31,9 +31,9 @@ import {
 } from "@/lib/timeFormatting";
 import {
   collectRouteFitCoordinates,
+  type GuidedDemoState,
   type ProposedReplacementPreview,
   type ProposedSkipPreview,
-  type SamplePromptState,
 } from "@/lib/workspaceUi";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 import {
@@ -121,12 +121,13 @@ interface RouteMapProps {
   stopPopupFocusRequestId?: number;
   skipConfirmState?: StopPopupSkipConfirmState | null;
   activeDispatchEdit?: ActiveDispatchEdit | null;
-  demoPrompt?: SamplePromptState | null;
+  guidedDemo?: GuidedDemoState | null;
   isDemoMode?: boolean;
   demoHighlightStopIndex?: number | null;
+  demoHighlightStopTone?: "amber" | "indigo";
+  demoHighlightStopBadge?: string | null;
   onExitDemoToPlanner?: () => void;
   onReplayDemo?: () => void;
-  onApplySampleBudgetFallback?: () => void;
   onSelectDeliveryStop?: (
     stopIndex: number,
     source?: StopActivationSource
@@ -172,12 +173,13 @@ export function RouteMap({
   stopPopupFocusRequestId = 0,
   skipConfirmState = null,
   activeDispatchEdit = null,
-  demoPrompt = null,
+  guidedDemo = null,
   isDemoMode = false,
   demoHighlightStopIndex = null,
+  demoHighlightStopTone = "amber",
+  demoHighlightStopBadge = null,
   onExitDemoToPlanner,
   onReplayDemo,
-  onApplySampleBudgetFallback,
   onSelectDeliveryStop,
   onCloseStopPopup,
   onStartSkipFromStopPopup,
@@ -573,7 +575,9 @@ export function RouteMap({
       const el = document.createElement("button");
       el.type = "button";
       el.className = isDemoHighlight
-        ? "fixed-stop-marker fixed-stop-marker--demo-target"
+        ? demoHighlightStopTone === "indigo"
+          ? "fixed-stop-marker fixed-stop-marker--demo-target-indigo"
+          : "fixed-stop-marker fixed-stop-marker--demo-target"
         : "fixed-stop-marker";
       el.dataset.stopCode = stop.code;
       el.dataset.stopIndex = String(idx);
@@ -584,7 +588,7 @@ export function RouteMap({
         "aria-label",
         isStart
           ? `Start: ${stop.name}`
-          : `Stop ${stop.code}: ${stop.name}${isSkipped ? " (Skipped)" : isReplaced ? " (Replaced)" : isDemoHighlight ? " (Canceled in demo)" : ""}`
+          : `Stop ${stop.code}: ${stop.name}${isSkipped ? " (Skipped)" : isReplaced ? " (Replaced)" : isDemoHighlight ? " (Next in guided demo)" : ""}`
       );
       el.setAttribute("aria-expanded", String(isSelectedStop));
       if (isSkipped) {
@@ -607,21 +611,25 @@ export function RouteMap({
           : "#1d4ed8";
       el.style.border = isPendingSkip
         ? "3px dashed #e11d48"
-        : isPendingReplacement || isDemoHighlight
+        : isPendingReplacement ||
+            (isDemoHighlight && demoHighlightStopTone === "amber")
           ? "3px solid #f59e0b"
-          : isPendingBridgeAnchor
+          : isPendingBridgeAnchor ||
+              isSelectedStop ||
+              (isDemoHighlight && demoHighlightStopTone === "indigo")
             ? "3px solid #4f46e5"
-            : isSelectedStop
-              ? "3px solid #4f46e5"
-              : isSkipped
-                ? "2px dashed #64748b"
-                : "2.5px solid #ffffff";
+            : isSkipped
+              ? "2px dashed #64748b"
+              : "2.5px solid #ffffff";
       el.style.boxShadow = isPendingSkip
         ? "0 0 0 4px rgba(225, 29, 72, 0.28), 0 3px 10px rgba(15, 23, 42, 0.35)"
-        : isPendingReplacement || isDemoHighlight
+        : isPendingReplacement ||
+            (isDemoHighlight && demoHighlightStopTone === "amber")
           ? "0 0 0 4px rgba(245, 158, 11, 0.4), 0 3px 10px rgba(15, 23, 42, 0.35)"
-          : isPendingBridgeAnchor || isSelectedStop
-            ? "0 0 0 4px rgba(79, 70, 229, 0.28), 0 3px 10px rgba(15, 23, 42, 0.3)"
+          : isPendingBridgeAnchor ||
+              isSelectedStop ||
+              (isDemoHighlight && demoHighlightStopTone === "indigo")
+            ? "0 0 0 4px rgba(79, 70, 229, 0.32), 0 3px 10px rgba(15, 23, 42, 0.35)"
             : isSkipped
               ? "0 1px 4px rgba(15, 23, 42, 0.2)"
               : "0 2px 8px rgba(15, 23, 42, 0.35)";
@@ -671,14 +679,21 @@ export function RouteMap({
         tag.style.marginTop = "5px";
         tag.style.padding = "2px 8px";
         tag.style.borderRadius = "9999px";
-        tag.style.backgroundColor = "#fef3c7";
-        tag.style.border = "1.5px solid #d97706";
-        tag.style.color = "#78350f";
+        if (demoHighlightStopTone === "indigo") {
+          tag.style.backgroundColor = "#eef2ff";
+          tag.style.border = "1.5px solid #4f46e5";
+          tag.style.color = "#312e81";
+        } else {
+          tag.style.backgroundColor = "#fef3c7";
+          tag.style.border = "1.5px solid #d97706";
+          tag.style.color = "#78350f";
+        }
         tag.style.fontSize = "10px";
         tag.style.fontWeight = "700";
         tag.style.whiteSpace = "nowrap";
         tag.style.boxShadow = "0 2px 6px rgba(15, 23, 42, 0.2)";
-        tag.textContent = `Stop ${stop.code} · Canceled`;
+        tag.textContent =
+          demoHighlightStopBadge ?? `Next: Select Stop ${stop.code}`;
         wrapper.appendChild(tag);
       } else if (isSkipped) {
         const tag = document.createElement("div");
@@ -754,6 +769,8 @@ export function RouteMap({
     proposedReplacement,
     proposedSkip,
     demoHighlightStopIndex,
+    demoHighlightStopTone,
+    demoHighlightStopBadge,
     mapReady,
   ]);
 
@@ -1059,8 +1076,8 @@ export function RouteMap({
 
   // Auto-fit bounds smoothly whenever the active preset or imported route changes.
   // Resize first when the docked demo bar toggles so MapLibre computes bounds against
-  // the actual map height and keeps Stop 6 + its demo badge cleanly above the legend at 1280x720.
-  const hasDemoBar = Boolean(isDemoMode && demoPrompt);
+  // the actual map height and keeps highlighted stops + badges cleanly above the legend at 1280x720.
+  const hasDemoBar = Boolean(isDemoMode && guidedDemo);
   useEffect(() => {
     if (!mapReady) return;
     mapRef.current?.resize();
@@ -1108,7 +1125,9 @@ export function RouteMap({
     }
     if (!bounds.isEmpty()) {
       map.fitBounds(bounds, {
-        padding: { top: 136, right: 64, bottom: 96, left: 64 },
+        padding: hasDemoBar
+          ? { top: 112, right: 64, bottom: 122, left: 64 }
+          : { top: 136, right: 64, bottom: 96, left: 64 },
         maxZoom: 14.6,
         duration: 450,
       });
@@ -1120,6 +1139,7 @@ export function RouteMap({
     baselineLegs,
     addedBreak,
     addedBreakCoordinates,
+    hasDemoBar,
   ]);
 
   // On larger routes (e.g. 10 stops), gently frame the previewed leg + break stop for clarity
@@ -1340,68 +1360,48 @@ export function RouteMap({
 
   return (
     <div className="flex flex-1 min-h-0 flex-col bg-slate-100">
-      {/* Single Prominent 30-Second Demo Instruction / Completion Bar (docked above map; never covers pins or controls) */}
-      {isDemoMode && demoPrompt && (
+      {/* Guided Walkthrough Progress & Next-Step Bar (docked above map; never covers pins or controls) */}
+      {isDemoMode && guidedDemo && (
         <div
           role="status"
           data-testid="sample-guide-prompt"
-          data-sample-phase={demoPrompt.phase}
+          data-sample-phase={guidedDemo.stepId}
+          data-demo-stage={guidedDemo.stage}
           className={`shrink-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b px-3.5 py-2 text-xs ${
-            demoPrompt.phase === "skip_fits"
+            guidedDemo.stage === "complete"
               ? "border-emerald-300 bg-emerald-50 text-emerald-950"
-              : demoPrompt.phase === "routing_failed"
+              : guidedDemo.isRoutingError || guidedDemo.isOffScript
                 ? "border-amber-300 bg-amber-50 text-amber-950"
-                : demoPrompt.phase === "budget_fallback"
-                  ? "border-slate-300 bg-white text-slate-900"
-                  : "border-indigo-200 bg-indigo-50 text-indigo-950"
+                : "border-indigo-200 bg-indigo-50 text-indigo-950"
           }`}
         >
           <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
             <span
+              data-testid="demo-progress-label"
               className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                demoPrompt.phase === "skip_fits"
+                guidedDemo.stage === "complete"
                   ? "bg-emerald-700 text-white"
-                  : demoPrompt.phase === "routing_failed"
+                  : guidedDemo.isRoutingError || guidedDemo.isOffScript
                     ? "bg-amber-600 text-white"
                     : "bg-indigo-600 text-white"
               }`}
             >
-              {demoPrompt.phase === "skip_fits"
-                ? "Demo complete"
-                : demoPrompt.phase === "routing_failed"
-                  ? "Routing unavailable"
-                  : "30-second demo"}
+              {guidedDemo.progressLabel} · {guidedDemo.chapterTitle}
             </span>
-            <p className="font-semibold leading-snug">{demoPrompt.message}</p>
+            <p className="font-semibold leading-snug">{guidedDemo.message}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-            {demoPrompt.phase === "routing_failed" &&
-              onApplySampleBudgetFallback && (
-                <button
-                  type="button"
-                  data-testid="sample-budget-fallback-button"
-                  onClick={onApplySampleBudgetFallback}
-                  className="rounded-md border border-amber-400 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-950 hover:bg-amber-100 transition-colors"
-                >
-                  Set {demoPrompt.fallbackSlackMin} min Overall Slack (budget
-                  change)
-                </button>
-              )}
-
-            {(demoPrompt.phase === "skip_fits" ||
-              demoPrompt.phase === "routing_failed" ||
-              demoPrompt.phase === "budget_fallback") &&
-              onReplayDemo && (
-                <button
-                  type="button"
-                  data-testid="demo-replay"
-                  onClick={onReplayDemo}
-                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-50 transition-colors"
-                >
-                  Replay Demo
-                </button>
-              )}
+            {onReplayDemo && (
+              <button
+                type="button"
+                data-testid="demo-replay"
+                onClick={onReplayDemo}
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-50 transition-colors"
+              >
+                Replay Demo
+              </button>
+            )}
 
             {onExitDemoToPlanner && (
               <button
@@ -1409,7 +1409,7 @@ export function RouteMap({
                 data-testid="demo-back-to-planner"
                 onClick={onExitDemoToPlanner}
                 className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  demoPrompt.phase === "skip_fits"
+                  guidedDemo.stage === "complete"
                     ? "bg-emerald-700 text-white hover:bg-emerald-800"
                     : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
                 }`}
@@ -1471,12 +1471,24 @@ export function RouteMap({
             <div className="flex items-center gap-1.5 ml-auto">
               <button
                 type="button"
+                data-testid="map-preview-add-break"
+                data-demo-next={
+                  guidedDemo?.targetControl === "safeway_add"
+                    ? "safeway_add"
+                    : undefined
+                }
                 disabled={!previewBreak.geometry}
                 onClick={onAddPreviewBreak}
-                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40"
+                className={`inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-40 ${
+                  guidedDemo?.targetControl === "safeway_add"
+                    ? "demo-next-ring"
+                    : ""
+                }`}
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Add Break
+                {guidedDemo?.targetControl === "safeway_add"
+                  ? "Next: Add Break"
+                  : "Add Break"}
               </button>
               <button
                 type="button"
@@ -1811,11 +1823,20 @@ export function RouteMap({
                     <button
                       type="button"
                       data-testid="stop-popup-apply-skip"
+                      data-demo-next={
+                        guidedDemo?.targetControl === "stop6_apply_skip"
+                          ? "stop6_apply_skip"
+                          : undefined
+                      }
                       disabled={skipConfirmState.isLoading}
                       onClick={() =>
                         onConfirmSkipFromStopPopup?.(selectedStopIndex)
                       }
-                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950 whitespace-nowrap hover:bg-amber-200 disabled:opacity-60 transition-colors"
+                      className={`inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950 whitespace-nowrap hover:bg-amber-200 disabled:opacity-60 transition-colors ${
+                        guidedDemo?.targetControl === "stop6_apply_skip"
+                          ? "demo-next-ring"
+                          : ""
+                      }`}
                     >
                       {skipConfirmState.isLoading ? (
                         <>
@@ -1831,7 +1852,11 @@ export function RouteMap({
                             className="h-3.5 w-3.5 shrink-0 text-amber-800"
                             aria-hidden="true"
                           />
-                          {skipConfirmState.error ? "Retry Skip" : "Apply Skip"}
+                          {skipConfirmState.error
+                            ? "Retry Skip"
+                            : guidedDemo?.targetControl === "stop6_apply_skip"
+                              ? "Next: Apply Skip"
+                              : "Apply Skip"}
                         </>
                       )}
                     </button>
@@ -1913,6 +1938,11 @@ export function RouteMap({
                       <button
                         type="button"
                         data-testid="stop-popup-skip"
+                        data-demo-next={
+                          guidedDemo?.targetControl === "stop6_skip"
+                            ? "stop6_skip"
+                            : undefined
+                        }
                         disabled={!canSkip}
                         onClick={(e) =>
                           onStartSkipFromStopPopup?.(
@@ -1920,7 +1950,11 @@ export function RouteMap({
                             e.detail === 0 ? "keyboard" : "pointer"
                           )
                         }
-                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950 whitespace-nowrap hover:bg-amber-200 disabled:opacity-40 transition-colors"
+                        className={`inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950 whitespace-nowrap hover:bg-amber-200 disabled:opacity-40 transition-colors ${
+                          guidedDemo?.targetControl === "stop6_skip"
+                            ? "demo-next-ring"
+                            : ""
+                        }`}
                       >
                         <SkipForward
                           className="h-3.5 w-3.5 shrink-0 text-amber-800"
@@ -1931,6 +1965,11 @@ export function RouteMap({
                       <button
                         type="button"
                         data-testid="stop-popup-replace"
+                        data-demo-next={
+                          guidedDemo?.targetControl === "stop5_replace"
+                            ? "stop5_replace"
+                            : undefined
+                        }
                         disabled={!canReplace}
                         onClick={(e) =>
                           onStartReplaceFromStopPopup?.(
@@ -1938,7 +1977,11 @@ export function RouteMap({
                             e.detail === 0 ? "keyboard" : "pointer"
                           )
                         }
-                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap hover:border-indigo-700 hover:bg-indigo-700 disabled:opacity-40 transition-colors"
+                        className={`inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap hover:border-indigo-700 hover:bg-indigo-700 disabled:opacity-40 transition-colors ${
+                          guidedDemo?.targetControl === "stop5_replace"
+                            ? "demo-next-ring"
+                            : ""
+                        }`}
                       >
                         <ArrowRightLeft
                           className="h-3.5 w-3.5 shrink-0"

@@ -84,12 +84,45 @@
   }
 }
 
+@keyframes demo-stop-pulse-indigo {
+  0%,
+  100% {
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.45), 0 0 0 9px rgba(79, 70, 229, 0.2), 0 3px 10px rgba(15, 23, 42, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(79, 70, 229, 0.65), 0 0 0 13px rgba(79, 70, 229, 0.1), 0 3px 12px rgba(15, 23, 42, 0.38);
+  }
+}
+
+@keyframes demo-control-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba(79, 70, 229, 0.7);
+  }
+  50% {
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 6px rgba(79, 70, 229, 0.35);
+  }
+}
+
 .fixed-stop-marker--demo-target {
   animation: demo-stop-pulse 1.9s ease-in-out infinite;
 }
 
+.fixed-stop-marker--demo-target-indigo {
+  animation: demo-stop-pulse-indigo 1.9s ease-in-out infinite;
+}
+
+.demo-next-ring {
+  animation: demo-control-pulse 1.9s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .fixed-stop-marker--demo-target {
+  .fixed-stop-marker--demo-target,
+  .fixed-stop-marker--demo-target-indigo,
+  .demo-next-ring {
     animation: none;
+  }
+  .demo-next-ring {
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba(79, 70, 229, 0.75);
   }
 }

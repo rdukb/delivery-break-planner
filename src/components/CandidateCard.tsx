@@ -63,6 +63,9 @@ interface CandidateCardProps {
   minStopSec: number;
   isPreviewed: boolean;
   isAdded: boolean;
+  demoHighlightAction?: "preview" | "add" | null;
+  isDimmedForDemo?: boolean;
+  cardRef?: React.Ref<HTMLElement>;
   checkingLiveLegKey?: string | null;
   onCheckLiveLeg?: (placeId: string, legIndex: LegIndex) => void;
   onPreview: (candidate: EvaluatedCandidate) => void;
@@ -76,6 +79,9 @@ export function CandidateCard({
   minStopSec,
   isPreviewed,
   isAdded,
+  demoHighlightAction = null,
+  isDimmedForDemo = false,
+  cardRef,
   checkingLiveLegKey,
   onCheckLiveLeg,
   onPreview,
@@ -95,16 +101,40 @@ export function CandidateCard({
 
   const legPrefix = legFilter === "all" ? "Best on" : "On";
 
-  const borderStyle = isAdded
-    ? "border-emerald-500 bg-emerald-50/40 ring-1 ring-emerald-500/30"
-    : isPreviewed
-      ? "border-amber-500 bg-amber-50/40 ring-1 ring-amber-500/30"
-      : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs";
+  const borderStyle = demoHighlightAction
+    ? "border-indigo-500 bg-indigo-50/35 ring-2 ring-indigo-500/35 shadow-sm"
+    : isAdded
+      ? "border-emerald-500 bg-emerald-50/40 ring-1 ring-emerald-500/30"
+      : isPreviewed
+        ? "border-amber-500 bg-amber-50/40 ring-1 ring-amber-500/30"
+        : "border-slate-200 bg-white hover:border-slate-300 hover:shadow-xs";
 
   return (
     <article
-      className={`rounded-lg border p-3 transition-all ${borderStyle}`}
+      ref={cardRef}
+      data-candidate-id={place.id}
+      data-demo-target-card={demoHighlightAction ? "true" : undefined}
+      className={`rounded-lg border p-3 transition-all ${borderStyle} ${
+        isDimmedForDemo
+          ? "opacity-55 hover:opacity-100 focus-within:opacity-100"
+          : ""
+      }`}
     >
+      {demoHighlightAction && (
+        <div
+          data-testid="demo-card-callout"
+          className="mb-2 flex items-center justify-between gap-2 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-950"
+        >
+          <span>
+            {demoHighlightAction === "preview"
+              ? "Guide step 1: Preview Safeway on Leg 9"
+              : "Next: Add Safeway to see how a tight break fits"}
+          </span>
+          <span className="shrink-0 rounded bg-indigo-600 px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wider text-white">
+            Next
+          </span>
+        </div>
+      )}
       {/* Top Row: Clickable title area + Fit Badge */}
       <div className="flex items-start justify-between gap-2">
         <button
@@ -274,12 +304,17 @@ export function CandidateCard({
       <div className="mt-2.5 flex items-center justify-between gap-2">
         <button
           type="button"
+          data-demo-next={
+            demoHighlightAction === "preview" ? "safeway_preview" : undefined
+          }
           onClick={() => onPreview(candidate)}
           aria-label={`Preview ${place.name} on map and inspect Overture details`}
           className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-            isPreviewed
-              ? "border-amber-400 bg-amber-100 text-amber-950"
-              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            demoHighlightAction === "preview"
+              ? "demo-next-ring border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700"
+              : isPreviewed
+                ? "border-amber-400 bg-amber-100 text-amber-950"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
           }`}
         >
           <Eye className="h-3.5 w-3.5" aria-hidden="true" />
@@ -299,13 +334,18 @@ export function CandidateCard({
         ) : (
           <button
             type="button"
+            data-demo-next={
+              demoHighlightAction === "add" ? "safeway_add" : undefined
+            }
             disabled={!routeAvailable}
             onClick={() => onAddBreak(candidate)}
             aria-label={`Add ${place.name} as break on Leg ${selectedLeg.legIndex}`}
             className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
-              fitStatus === "fits"
-                ? "bg-slate-900 text-white hover:bg-slate-800"
-                : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+              demoHighlightAction === "add"
+                ? "demo-next-ring bg-emerald-600 text-white hover:bg-emerald-700"
+                : fitStatus === "fits"
+                  ? "bg-slate-900 text-white hover:bg-slate-800"
+                  : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
             }`}
           >
             {isAdded ? (
