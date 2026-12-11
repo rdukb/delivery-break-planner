@@ -61,8 +61,12 @@
 }
 
 .stop-action-map-popup .maplibregl-popup-content {
-  padding: 0.625rem 0.75rem !important;
-  border-color: #c7d2fe !important;
+  border-radius: 0.75rem !important;
+  padding: 0.625rem 0.875rem !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  backdrop-filter: blur(4px);
+  border: 1px solid #e2e8f0 !important;
+  box-shadow: 0 10px 15px -3px rgb(15 23 42 / 0.12), 0 4px 6px -4px rgb(15 23 42 / 0.08) !important;
 }
 
 .maplibregl-ctrl-attrib {

@@ -697,7 +697,7 @@ export function RouteMap({
     const actionPopup = new maplibregl.Popup({
       closeButton: false,
       closeOnClick: false,
-      maxWidth: "280px",
+      maxWidth: "356px",
       offset: 18,
       className: "stop-action-map-popup",
     })
@@ -1331,11 +1331,11 @@ export function RouteMap({
             ineligibleReason,
           } = eligibility;
 
-          const badgeCls =
+          const pillCls =
             status === "start"
               ? "bg-slate-800 text-white"
               : status === "skipped"
-                ? "bg-slate-300 text-slate-700 line-through"
+                ? "border border-amber-300 bg-amber-100 text-amber-900 line-through"
                 : status === "replaced"
                   ? "bg-indigo-600 text-white"
                   : "bg-blue-600 text-white";
@@ -1348,48 +1348,46 @@ export function RouteMap({
               data-stop-index={selectedStopIndex}
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
-              className="w-[244px] text-left text-slate-900 space-y-2"
+              className="min-w-[272px] max-w-[324px] text-left text-slate-900 space-y-2.5"
             >
-              {/* Stop Header */}
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-2 min-w-0">
-                  <span
-                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${badgeCls}`}
-                  >
-                    {stop.code}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1">
-                      <span className="text-xs font-bold text-slate-900 leading-tight">
-                        {stop.name}
+              {/* Stop Header (matches Add Break preview pill + typography) */}
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex shrink-0 items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${pillCls}`}
+                    >
+                      {status === "start" ? "Start" : `Stop ${stop.code}`}
+                    </span>
+                    <span className="text-xs font-bold text-slate-900 leading-snug">
+                      {stop.name}
+                    </span>
+                    {status === "skipped" && (
+                      <span className="inline-flex shrink-0 items-center rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900">
+                        Skipped
                       </span>
-                      {status === "skipped" && (
-                        <span className="rounded bg-slate-200 px-1 py-0.2 text-[9px] font-bold uppercase text-slate-700">
-                          Skipped
-                        </span>
-                      )}
-                      {status === "replaced" && (
-                        <span className="rounded bg-indigo-100 px-1 py-0.2 text-[9px] font-bold uppercase text-indigo-800">
-                          Replaced
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-[10px] text-slate-500 leading-snug">
-                      {stop.address}
-                    </p>
-                    {status === "replaced" &&
-                      activeDispatchEdit?.kind === "replace" && (
-                        <p className="mt-0.5 text-[10px] font-medium text-indigo-700">
-                          Original: {activeDispatchEdit.originalStop.shortName}
-                        </p>
-                      )}
+                    )}
+                    {status === "replaced" && (
+                      <span className="inline-flex shrink-0 items-center rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-800">
+                        Replaced
+                      </span>
+                    )}
                   </div>
+                  <p className="mt-1 text-[11px] text-slate-600 leading-snug">
+                    {stop.address}
+                  </p>
+                  {status === "replaced" &&
+                    activeDispatchEdit?.kind === "replace" && (
+                      <p className="mt-0.5 text-[11px] font-medium text-indigo-700">
+                        Original: {activeDispatchEdit.originalStop.shortName}
+                      </p>
+                    )}
                 </div>
                 <button
                   type="button"
                   onClick={() => onCloseStopPopup?.(true)}
                   aria-label="Close stop popup"
-                  className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  className="shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -1399,10 +1397,10 @@ export function RouteMap({
               {ineligibleReason && (
                 <p
                   data-testid="stop-popup-ineligible"
-                  className="flex items-start gap-1.5 rounded bg-slate-50 border border-slate-200 px-2 py-1.5 text-[11px] leading-snug text-slate-600"
+                  className="flex items-start gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] leading-snug text-slate-600"
                 >
                   <Lock
-                    className="mt-0.5 h-3 w-3 shrink-0 text-slate-400"
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400"
                     aria-hidden="true"
                   />
                   <span>{ineligibleReason}</span>
@@ -1411,7 +1409,7 @@ export function RouteMap({
 
               {/* Already-skipped Undo action */}
               {canUndoSkip && activeDispatchEdit?.kind === "skip" && (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <p className="text-[11px] text-slate-600 leading-snug">
                     Bridged Stop {activeDispatchEdit.prevStop.code} → Stop{" "}
                     {activeDispatchEdit.nextStop.code} live.
@@ -1423,9 +1421,12 @@ export function RouteMap({
                       onUndoDispatchEdit?.();
                       onCloseStopPopup?.(false);
                     }}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-200 transition-colors"
                   >
-                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    <RotateCcw
+                      className="h-3.5 w-3.5 text-amber-800"
+                      aria-hidden="true"
+                    />
                     Undo Skip (0 OSRM calls)
                   </button>
                 </div>
@@ -1440,16 +1441,16 @@ export function RouteMap({
                     onUndoDispatchEdit?.();
                     onCloseStopPopup?.(false);
                   }}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-900 hover:bg-indigo-100"
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 transition-colors"
                 >
-                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   Revert to {activeDispatchEdit.originalStop.shortName}
                 </button>
               )}
 
-              {/* Explicit Stop-Numbered Actions: Skip Stop N / Replace Stop N */}
+              {/* Explicit Stop-Numbered Actions: Amber Skip / Indigo Replace */}
               {(canSkip || canReplace) && (
-                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     data-testid="stop-popup-skip"
@@ -1457,10 +1458,10 @@ export function RouteMap({
                     onClick={() =>
                       onStartSkipFromStopPopup?.(selectedStopIndex)
                     }
-                    className="inline-flex items-center justify-center gap-1 rounded-md border border-indigo-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-indigo-900 hover:bg-indigo-50 disabled:opacity-40"
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950 whitespace-nowrap hover:bg-amber-200 disabled:opacity-40 transition-colors"
                   >
                     <SkipForward
-                      className="h-3 w-3 shrink-0 text-indigo-600"
+                      className="h-3.5 w-3.5 shrink-0 text-amber-800"
                       aria-hidden="true"
                     />
                     Skip Stop {stop.code}
@@ -1472,10 +1473,10 @@ export function RouteMap({
                     onClick={() =>
                       onStartReplaceFromStopPopup?.(selectedStopIndex)
                     }
-                    className="inline-flex items-center justify-center gap-1 rounded-md border border-indigo-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-indigo-900 hover:bg-indigo-50 disabled:opacity-40"
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap hover:border-indigo-700 hover:bg-indigo-700 disabled:opacity-40 transition-colors"
                   >
                     <ArrowRightLeft
-                      className="h-3 w-3 shrink-0 text-indigo-600"
+                      className="h-3.5 w-3.5 shrink-0"
                       aria-hidden="true"
                     />
                     Replace Stop {stop.code}
