@@ -3,6 +3,8 @@ import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 
 export type StopActionMode = "overview" | "skip" | "replace";
 
+export type StopActivationSource = "pointer" | "keyboard";
+
 export type SelectedStopStatus = "start" | "normal" | "replaced" | "skipped";
 
 export interface SelectedStopEligibility {
@@ -99,6 +101,35 @@ export function cancelSkipInStopPopup(
     selectedStopIndex: current.selectedStopIndex,
     mode: "overview",
   };
+}
+
+/**
+ * Resolves which actionable control inside the stop popup should receive
+ * keyboard focus when opening from an eligible itinerary row or transitioning
+ * between overview and inline Skip confirmation. Returns null for ineligible
+ * stops (Start / Final) so focus is not unexpectedly moved when no actions exist.
+ */
+export function getPopupInitialFocusSelector(
+  mode: StopActionMode,
+  eligibility: SelectedStopEligibility | null
+): string | null {
+  if (!eligibility) return null;
+  if (mode === "skip" && eligibility.canSkip) {
+    return '[data-testid="stop-popup-apply-skip"]';
+  }
+  if (eligibility.canSkip) {
+    return '[data-testid="stop-popup-skip"]';
+  }
+  if (eligibility.canReplace) {
+    return '[data-testid="stop-popup-replace"]';
+  }
+  if (eligibility.canUndoSkip) {
+    return '[data-testid="stop-popup-undo"]';
+  }
+  if (eligibility.canRevertReplace) {
+    return '[data-testid="stop-popup-revert"]';
+  }
+  return null;
 }
 
 /**

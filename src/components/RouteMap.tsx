@@ -34,9 +34,11 @@ import type {
 } from "@/lib/workspaceUi";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 import {
+  getPopupInitialFocusSelector,
   getStopActionEligibility,
   resolveStopKeyboardAction,
   type StopActionMode,
+  type StopActivationSource,
 } from "@/lib/stopSelection";
 
 const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
@@ -111,13 +113,20 @@ interface RouteMapProps {
   minStopMin: number;
   selectedStopIndex?: number | null;
   selectedStopMode?: StopActionMode;
+  stopPopupFocusRequestId?: number;
   skipConfirmState?: StopPopupSkipConfirmState | null;
   activeDispatchEdit?: ActiveDispatchEdit | null;
-  onSelectDeliveryStop?: (stopIndex: number) => void;
+  onSelectDeliveryStop?: (
+    stopIndex: number,
+    source?: StopActivationSource
+  ) => void;
   onCloseStopPopup?: (restoreFocus?: boolean) => void;
-  onStartSkipFromStopPopup?: (stopIndex: number) => void;
+  onStartSkipFromStopPopup?: (
+    stopIndex: number,
+    source?: StopActivationSource
+  ) => void;
   onConfirmSkipFromStopPopup?: (stopIndex: number) => void;
-  onCancelSkipInStopPopup?: () => void;
+  onCancelSkipInStopPopup?: (source?: StopActivationSource) => void;
   onStartReplaceFromStopPopup?: (stopIndex: number) => void;
   onUndoDispatchEdit?: () => void;
   selectedCandidateId: string | null;
@@ -144,6 +153,7 @@ export function RouteMap({
   minStopMin,
   selectedStopIndex = null,
   selectedStopMode = "overview",
+  stopPopupFocusRequestId = 0,
   skipConfirmState = null,
   activeDispatchEdit = null,
   onSelectDeliveryStop,
@@ -181,6 +191,7 @@ export function RouteMap({
   selectedStopIndexRef.current = selectedStopIndex;
   const isSkipLoadingRef = useRef<boolean>(Boolean(skipConfirmState?.isLoading));
   isSkipLoadingRef.current = Boolean(skipConfirmState?.isLoading);
+  const lastHandledFocusSeqRef = useRef<number>(0);
 
   const fitRouteBounds = () => {
     const map = mapRef.current;
@@ -664,7 +675,7 @@ export function RouteMap({
       el.addEventListener("click", (event) => {
         event.stopPropagation();
         tooltip.remove();
-        onSelectDeliveryStopRef.current?.(idx);
+        onSelectDeliveryStopRef.current?.(idx, "pointer");
       });
 
       stopMarkersRef.current.push(marker);
@@ -813,6 +824,43 @@ export function RouteMap({
     selectedStopMode,
     skipConfirmState?.error,
     mapReady,
+  ]);
+
+  // Keyboard focus handoff into the stop popup when opened from an eligible itinerary row
+  // or transitioning between overview and inline Skip confirmation via keyboard.
+  useEffect(() => {
+    if (
+      !stopPopupHost ||
+      selectedStopIndex === null ||
+      stopPopupFocusRequestId === 0 ||
+      lastHandledFocusSeqRef.current === stopPopupFocusRequestId
+    ) {
+      return;
+    }
+
+    const eligibility = getStopActionEligibility({
+      stops,
+      stopIndex: selectedStopIndex,
+      activeDispatchEdit,
+    });
+    const selector = getPopupInitialFocusSelector(
+      selectedStopMode,
+      eligibility
+    );
+    lastHandledFocusSeqRef.current = stopPopupFocusRequestId;
+    if (!selector) return;
+
+    const target = stopPopupHost.querySelector<HTMLElement>(selector);
+    if (target) {
+      target.focus({ preventScroll: true });
+    }
+  }, [
+    stopPopupHost,
+    selectedStopIndex,
+    selectedStopMode,
+    stopPopupFocusRequestId,
+    stops,
+    activeDispatchEdit,
   ]);
 
   // Pre-Apply Skip Preview Auto-Fit (ZERO route changes, ZERO OSRM calls)
@@ -1431,6 +1479,33 @@ export function RouteMap({
           const isConfirmingSkip =
             selectedStopMode === "skip" && canSkip && Boolean(skipConfirmState);
 
+          const handlePopupKeyDown = (
+            event: React.KeyboardEvent<HTMLDivElement>
+          ) => {
+            if (event.key !== "Tab") return;
+            const focusables = Array.from(
+              event.currentTarget.querySelectorAll<HTMLElement>(
+                'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+              )
+            );
+            if (focusables.length === 0) return;
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            const active = document.activeElement as HTMLElement | null;
+            if (event.shiftKey) {
+              if (active === first || !event.currentTarget.contains(active)) {
+                event.preventDefault();
+                last.focus();
+              }
+            } else if (
+              active === last ||
+              !event.currentTarget.contains(active)
+            ) {
+              event.preventDefault();
+              first.focus();
+            }
+          };
+
           return createPortal(
             <div
               role="dialog"
@@ -1444,6 +1519,7 @@ export function RouteMap({
               data-stop-mode={isConfirmingSkip ? "skip" : "overview"}
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
+              onKeyDown={handlePopupKeyDown}
               className="min-w-[272px] max-w-[324px] text-left text-slate-900 space-y-2.5"
             >
               {/* Stop Header (matches Add Break preview pill + typography) */}
@@ -1561,7 +1637,11 @@ export function RouteMap({
                       type="button"
                       data-testid="stop-popup-cancel-skip"
                       disabled={skipConfirmState.isLoading}
-                      onClick={() => onCancelSkipInStopPopup?.()}
+                      onClick={(e) =>
+                        onCancelSkipInStopPopup?.(
+                          e.detail === 0 ? "keyboard" : "pointer"
+                        )
+                      }
                       className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 whitespace-nowrap hover:bg-slate-50 disabled:opacity-40 transition-colors"
                     >
                       Cancel
@@ -1632,8 +1712,11 @@ export function RouteMap({
                         type="button"
                         data-testid="stop-popup-skip"
                         disabled={!canSkip}
-                        onClick={() =>
-                          onStartSkipFromStopPopup?.(selectedStopIndex)
+                        onClick={(e) =>
+                          onStartSkipFromStopPopup?.(
+                            selectedStopIndex,
+                            e.detail === 0 ? "keyboard" : "pointer"
+                          )
                         }
                         className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950 whitespace-nowrap hover:bg-amber-200 disabled:opacity-40 transition-colors"
                       >

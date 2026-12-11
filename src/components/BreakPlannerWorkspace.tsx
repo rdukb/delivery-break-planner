@@ -49,6 +49,7 @@ import {
   closeSelectedStop,
   startActionFromStopPopup,
   toggleSelectedStop,
+  type StopActivationSource,
   type StopSelectionState,
 } from "@/lib/stopSelection";
 import {
@@ -126,6 +127,8 @@ export function BreakPlannerWorkspace({
   const [stopSelection, setStopSelection] = useState<StopSelectionState>(
     INITIAL_STOP_SELECTION
   );
+  const [stopPopupFocusRequestId, setStopPopupFocusRequestId] =
+    useState<number>(0);
   const stopRowButtonRefs = useRef<Record<number, HTMLButtonElement | null>>(
     {}
   );
@@ -587,14 +590,20 @@ export function BreakPlannerWorkspace({
   }, [activeDispatchEdit, addedBreak, preEditBreakTimeLeftSec, minStopMin]);
 
   const handleSelectDeliveryStop = useCallback(
-    (stopIndex: number) => {
+    (stopIndex: number, source: StopActivationSource = "pointer") => {
       setDispatchEditError(null);
       setActiveDispatchPanel("none");
-      setStopSelection((prev) =>
-        toggleSelectedStop(prev, stopIndex, effectiveRoute.stops.length)
+      const next = toggleSelectedStop(
+        stopSelection,
+        stopIndex,
+        effectiveRoute.stops.length
       );
+      setStopSelection(next);
+      if (source === "keyboard" && next.selectedStopIndex !== null) {
+        setStopPopupFocusRequestId((n) => n + 1);
+      }
     },
-    [effectiveRoute.stops.length]
+    [stopSelection, effectiveRoute.stops.length]
   );
 
   const handleCloseStopPopup = useCallback(
@@ -613,19 +622,31 @@ export function BreakPlannerWorkspace({
     [stopSelection.selectedStopIndex, isApplyingDispatchEdit]
   );
 
-  const handleStartSkipFromStopPopup = useCallback((stopIndex: number) => {
-    setDispatchEditError(null);
-    const next = startActionFromStopPopup(stopIndex, "skip");
-    setStopSelection(next.stopSelection);
-    setSkipStopIndex(next.targetStopIndex);
-    setActiveDispatchPanel(next.activeDispatchPanel);
-  }, []);
+  const handleStartSkipFromStopPopup = useCallback(
+    (stopIndex: number, source: StopActivationSource = "pointer") => {
+      setDispatchEditError(null);
+      const next = startActionFromStopPopup(stopIndex, "skip");
+      setStopSelection(next.stopSelection);
+      setSkipStopIndex(next.targetStopIndex);
+      setActiveDispatchPanel(next.activeDispatchPanel);
+      if (source === "keyboard") {
+        setStopPopupFocusRequestId((n) => n + 1);
+      }
+    },
+    []
+  );
 
-  const handleCancelSkipInStopPopup = useCallback(() => {
-    if (isApplyingDispatchEdit) return;
-    setDispatchEditError(null);
-    setStopSelection((prev) => cancelSkipInStopPopup(prev));
-  }, [isApplyingDispatchEdit]);
+  const handleCancelSkipInStopPopup = useCallback(
+    (source: StopActivationSource = "pointer") => {
+      if (isApplyingDispatchEdit) return;
+      setDispatchEditError(null);
+      setStopSelection((prev) => cancelSkipInStopPopup(prev));
+      if (source === "keyboard") {
+        setStopPopupFocusRequestId((n) => n + 1);
+      }
+    },
+    [isApplyingDispatchEdit]
+  );
 
   const handleStartReplaceFromStopPopup = useCallback((stopIndex: number) => {
     setDispatchEditError(null);
@@ -1552,6 +1573,7 @@ export function BreakPlannerWorkspace({
           minStopMin={minStopMin}
           selectedStopIndex={stopSelection.selectedStopIndex}
           selectedStopMode={stopSelection.mode}
+          stopPopupFocusRequestId={stopPopupFocusRequestId}
           skipConfirmState={skipConfirmState}
           activeDispatchEdit={activeDispatchEdit}
           onSelectDeliveryStop={handleSelectDeliveryStop}

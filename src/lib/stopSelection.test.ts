@@ -6,6 +6,7 @@ import {
   INITIAL_STOP_SELECTION,
   cancelSkipInStopPopup,
   closeSelectedStop,
+  getPopupInitialFocusSelector,
   getStopActionEligibility,
   resolveStopKeyboardAction,
   startActionFromStopPopup,
@@ -243,6 +244,62 @@ describe("Unified delivery stop selection & eligibility", () => {
     });
 
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("resolves initial popup keyboard focus target for eligible stops and returns null for ineligible stops", async () => {
+    const cache4 = loadAllRouteCaches()["campbell-4-deliveries"];
+
+    // Eligible interior stop (Lynhaven, Stop 1): focuses Skip in overview and Apply Skip in skip confirmation
+    const lynhavenElig = getStopActionEligibility({
+      stops: cache4.stops,
+      stopIndex: 1,
+      activeDispatchEdit: null,
+    });
+    expect(getPopupInitialFocusSelector("overview", lynhavenElig)).toBe(
+      '[data-testid="stop-popup-skip"]'
+    );
+    expect(getPopupInitialFocusSelector("skip", lynhavenElig)).toBe(
+      '[data-testid="stop-popup-apply-skip"]'
+    );
+
+    // Ineligible stops (Start & Final) return null so focus stays on the row
+    const startElig = getStopActionEligibility({
+      stops: cache4.stops,
+      stopIndex: 0,
+      activeDispatchEdit: null,
+    });
+    const finalElig = getStopActionEligibility({
+      stops: cache4.stops,
+      stopIndex: cache4.stops.length - 1,
+      activeDispatchEdit: null,
+    });
+    expect(getPopupInitialFocusSelector("overview", startElig)).toBeNull();
+    expect(getPopupInitialFocusSelector("overview", finalElig)).toBeNull();
+
+    // Already-skipped stop focuses Undo Skip inside the popup
+    const okFetcher: RouteFetcher = vi.fn(async (waypoints) => ({
+      ok: true as const,
+      durationSec: 210,
+      distanceMeters: 1800,
+      geometry: { type: "LineString" as const, coordinates: [...waypoints] },
+    }));
+    const skipRes = await executeSkipDelivery({
+      stops: cache4.stops,
+      baselineLegs: cache4.baselineLegs,
+      stopIndex: 1,
+      routeFetcher: okFetcher,
+    });
+    expect(skipRes.ok).toBe(true);
+    if (!skipRes.ok) return;
+
+    const skippedElig = getStopActionEligibility({
+      stops: cache4.stops,
+      stopIndex: 1,
+      activeDispatchEdit: skipRes.skip,
+    });
+    expect(getPopupInitialFocusSelector("overview", skippedElig)).toBe(
+      '[data-testid="stop-popup-undo"]'
+    );
   });
 
   it("refreshes an affected break preview when Skip is applied and restores baseline on Undo", async () => {

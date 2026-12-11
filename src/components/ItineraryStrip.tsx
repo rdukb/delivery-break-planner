@@ -26,6 +26,7 @@ import {
 import { formatBreakTimeLeftCompact } from "@/lib/timeFormatting";
 import { formatSignedMinutes } from "@/lib/replaceDelivery";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
+import type { StopActivationSource } from "@/lib/stopSelection";
 import type { SamplePromptState } from "@/lib/workspaceUi";
 
 interface ItineraryStripProps {
@@ -41,7 +42,10 @@ interface ItineraryStripProps {
   activeDispatchEdit: ActiveDispatchEdit | null;
   activeDispatchPanel?: "none" | "replace" | "skip";
   selectedStopIndex?: number | null;
-  onSelectDeliveryStop?: (stopIndex: number) => void;
+  onSelectDeliveryStop?: (
+    stopIndex: number,
+    source?: StopActivationSource
+  ) => void;
   stopRowButtonRefs?: React.MutableRefObject<
     Record<number, HTMLButtonElement | null>
   >;
@@ -560,7 +564,12 @@ export function ItineraryStrip({
                     data-stop-index={stopIdx}
                     aria-expanded={isSelected}
                     aria-label={`Stop ${item.stop.code}: ${item.stop.name} (Skipped) — open stop actions`}
-                    onClick={() => onSelectDeliveryStop?.(stopIdx)}
+                    onClick={(e) =>
+                      onSelectDeliveryStop?.(
+                        stopIdx,
+                        e.detail === 0 ? "keyboard" : "pointer"
+                      )
+                    }
                     className={`flex w-full items-center justify-between gap-2 rounded border px-1.5 py-0.5 text-left text-xs transition-colors ${
                       isSelected
                         ? "border-indigo-500 bg-indigo-50 text-indigo-950 ring-1 ring-indigo-500/40"
@@ -612,7 +621,12 @@ export function ItineraryStrip({
                         ? `Start: ${item.stop.name} — view stop details`
                         : `Stop ${item.stop.code}: ${item.stop.name}${isReplacedStop ? " (Replaced)" : ""} — open stop actions`
                     }
-                    onClick={() => onSelectDeliveryStop?.(stopIdx)}
+                    onClick={(e) =>
+                      onSelectDeliveryStop?.(
+                        stopIdx,
+                        e.detail === 0 ? "keyboard" : "pointer"
+                      )
+                    }
                     className={`flex w-full items-center justify-between gap-2 text-left text-xs rounded px-1.5 py-0.5 transition-colors ${
                       isSelected
                         ? "bg-indigo-100/90 border border-indigo-500 ring-1 ring-indigo-500/35"
