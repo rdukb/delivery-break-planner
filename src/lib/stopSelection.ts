@@ -132,6 +132,40 @@ export function getPopupInitialFocusSelector(
   return null;
 }
 
+export type ReplacePanelFocusPhase =
+  | "open"
+  | "cancel"
+  | "apply_success"
+  | "apply_error";
+
+export type ReplacePanelFocusTarget =
+  | "landmark_radio"
+  | "origin_stop"
+  | "revert_button"
+  | "retry_button"
+  | null;
+
+/**
+ * Resolves the keyboard focus target for Replace Delivery lifecycle transitions.
+ * Pointer activations return null so mouse behavior stays completely unchanged.
+ */
+export function resolveReplacePanelFocusTarget(
+  phase: ReplacePanelFocusPhase,
+  source: StopActivationSource
+): ReplacePanelFocusTarget {
+  if (source !== "keyboard") return null;
+  switch (phase) {
+    case "open":
+      return "landmark_radio";
+    case "cancel":
+      return "origin_stop";
+    case "apply_success":
+      return "revert_button";
+    case "apply_error":
+      return "retry_button";
+  }
+}
+
 /**
  * Keyboard helper for itinerary stop rows and Stop Action Card dismissal.
  */

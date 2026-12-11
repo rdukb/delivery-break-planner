@@ -127,8 +127,11 @@ interface RouteMapProps {
   ) => void;
   onConfirmSkipFromStopPopup?: (stopIndex: number) => void;
   onCancelSkipInStopPopup?: (source?: StopActivationSource) => void;
-  onStartReplaceFromStopPopup?: (stopIndex: number) => void;
-  onUndoDispatchEdit?: () => void;
+  onStartReplaceFromStopPopup?: (
+    stopIndex: number,
+    source?: StopActivationSource
+  ) => void;
+  onUndoDispatchEdit?: (source?: StopActivationSource) => void;
   selectedCandidateId: string | null;
   onSelectCandidateFromMap: (candidateId: string) => void;
   onAddPreviewBreak: () => void;
@@ -1730,8 +1733,11 @@ export function RouteMap({
                         type="button"
                         data-testid="stop-popup-replace"
                         disabled={!canReplace}
-                        onClick={() =>
-                          onStartReplaceFromStopPopup?.(selectedStopIndex)
+                        onClick={(e) =>
+                          onStartReplaceFromStopPopup?.(
+                            selectedStopIndex,
+                            e.detail === 0 ? "keyboard" : "pointer"
+                          )
                         }
                         className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap hover:border-indigo-700 hover:bg-indigo-700 disabled:opacity-40 transition-colors"
                       >

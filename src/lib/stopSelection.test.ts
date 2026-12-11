@@ -8,6 +8,7 @@ import {
   closeSelectedStop,
   getPopupInitialFocusSelector,
   getStopActionEligibility,
+  resolveReplacePanelFocusTarget,
   resolveStopKeyboardAction,
   startActionFromStopPopup,
   toggleSelectedStop,
@@ -300,6 +301,29 @@ describe("Unified delivery stop selection & eligibility", () => {
     expect(getPopupInitialFocusSelector("overview", skippedElig)).toBe(
       '[data-testid="stop-popup-undo"]'
     );
+  });
+
+  it("resolves keyboard focus handoff targets for Replace panel open, cancel, apply success, and error while leaving pointer unchanged", () => {
+    expect(resolveReplacePanelFocusTarget("open", "keyboard")).toBe(
+      "landmark_radio"
+    );
+    expect(resolveReplacePanelFocusTarget("cancel", "keyboard")).toBe(
+      "origin_stop"
+    );
+    expect(resolveReplacePanelFocusTarget("apply_success", "keyboard")).toBe(
+      "revert_button"
+    );
+    expect(resolveReplacePanelFocusTarget("apply_error", "keyboard")).toBe(
+      "retry_button"
+    );
+
+    // Mouse / pointer interactions must return null so pointer behavior is untouched
+    expect(resolveReplacePanelFocusTarget("open", "pointer")).toBeNull();
+    expect(resolveReplacePanelFocusTarget("cancel", "pointer")).toBeNull();
+    expect(
+      resolveReplacePanelFocusTarget("apply_success", "pointer")
+    ).toBeNull();
+    expect(resolveReplacePanelFocusTarget("apply_error", "pointer")).toBeNull();
   });
 
   it("refreshes an affected break preview when Skip is applied and restores baseline on Undo", async () => {

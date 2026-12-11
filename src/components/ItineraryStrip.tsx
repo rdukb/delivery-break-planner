@@ -54,7 +54,8 @@ interface ItineraryStripProps {
   onToggleBreakdownExpanded: () => void;
   onOpenReplaceForStop?: (stopIndex?: number) => void;
   onOpenSkipForStop?: (stopIndex?: number) => void;
-  onUndoDispatchEdit: () => void;
+  onUndoDispatchEdit: (source?: StopActivationSource) => void;
+  undoDispatchButtonRef?: React.MutableRefObject<HTMLButtonElement | null>;
   onSelectLegFilter: (leg: LegFilter) => void;
   onRemoveAddedBreak: () => void;
   onDismissPreview: () => void;
@@ -85,6 +86,7 @@ export function ItineraryStrip({
   isBreakdownExpanded,
   onToggleBreakdownExpanded,
   onUndoDispatchEdit,
+  undoDispatchButtonRef,
   onSelectLegFilter,
   onRemoveAddedBreak,
   onDismissPreview,
@@ -369,8 +371,12 @@ export function ItineraryStrip({
                 )}
               </button>
               <button
+                ref={undoDispatchButtonRef}
                 type="button"
-                onClick={onUndoDispatchEdit}
+                data-testid="dispatch-undo-revert-button"
+                onClick={(e) =>
+                  onUndoDispatchEdit(e.detail === 0 ? "keyboard" : "pointer")
+                }
                 className="inline-flex items-center gap-1 rounded border border-indigo-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-indigo-900 hover:bg-indigo-100"
               >
                 <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Filter, Info, Search, X } from "lucide-react";
 import type {
   BreakInsertionSelection,
@@ -47,6 +47,7 @@ import {
   INITIAL_STOP_SELECTION,
   cancelSkipInStopPopup,
   closeSelectedStop,
+  resolveReplacePanelFocusTarget,
   startActionFromStopPopup,
   toggleSelectedStop,
   type StopActivationSource,
@@ -129,9 +130,20 @@ export function BreakPlannerWorkspace({
   );
   const [stopPopupFocusRequestId, setStopPopupFocusRequestId] =
     useState<number>(0);
+  const [replacePanelFocusRequestId, setReplacePanelFocusRequestId] =
+    useState<number>(0);
+  const [replaceErrorFocusRequestId, setReplaceErrorFocusRequestId] =
+    useState<number>(0);
+  const [revertFocusRequestId, setRevertFocusRequestId] = useState<number>(0);
   const stopRowButtonRefs = useRef<Record<number, HTMLButtonElement | null>>(
     {}
   );
+  const undoDispatchButtonRef = useRef<HTMLButtonElement | null>(null);
+  const lastHandledRevertFocusIdRef = useRef<number>(0);
+  const replaceOriginRef = useRef<{
+    stopIndex: number;
+    source: StopActivationSource;
+  } | null>(null);
   const [replaceStopIndex, setReplaceStopIndex] = useState<number>(
     DEFAULT_REPLACEMENT_STOP_INDEX[defaultPresetId]
   );
@@ -649,15 +661,83 @@ export function BreakPlannerWorkspace({
     [isApplyingDispatchEdit]
   );
 
-  const handleStartReplaceFromStopPopup = useCallback((stopIndex: number) => {
-    setDispatchEditError(null);
-    const next = startActionFromStopPopup(stopIndex, "replace");
-    setStopSelection(next.stopSelection);
-    setReplaceStopIndex(next.targetStopIndex);
-    setActiveDispatchPanel(next.activeDispatchPanel);
+  const focusOriginStopControl = useCallback((stopIndex: number) => {
+    requestAnimationFrame(() => {
+      const rowBtn = stopRowButtonRefs.current[stopIndex];
+      if (rowBtn && rowBtn.isConnected) {
+        rowBtn.scrollIntoView({ block: "nearest" });
+        rowBtn.focus();
+        return;
+      }
+      const pinBtn = document.querySelector<HTMLButtonElement>(
+        `button.fixed-stop-marker[data-stop-index="${stopIndex}"]`
+      );
+      pinBtn?.focus();
+    });
   }, []);
 
-  const handleApplyReplacement = async () => {
+  // Move focus directly to the Revert button after a keyboard-driven Replace succeeds
+  useEffect(() => {
+    if (
+      !activeDispatchEdit ||
+      revertFocusRequestId === 0 ||
+      lastHandledRevertFocusIdRef.current === revertFocusRequestId
+    ) {
+      return;
+    }
+    lastHandledRevertFocusIdRef.current = revertFocusRequestId;
+    undoDispatchButtonRef.current?.focus();
+  }, [activeDispatchEdit, revertFocusRequestId]);
+
+  const handleStartReplaceFromStopPopup = useCallback(
+    (stopIndex: number, source: StopActivationSource = "pointer") => {
+      setDispatchEditError(null);
+      const next = startActionFromStopPopup(stopIndex, "replace");
+      setStopSelection(next.stopSelection);
+      setReplaceStopIndex(next.targetStopIndex);
+      setActiveDispatchPanel(next.activeDispatchPanel);
+      replaceOriginRef.current = { stopIndex, source };
+      if (resolveReplacePanelFocusTarget("open", source) === "landmark_radio") {
+        setReplacePanelFocusRequestId((n) => n + 1);
+      } else {
+        setReplacePanelFocusRequestId(0);
+      }
+      setReplaceErrorFocusRequestId(0);
+    },
+    []
+  );
+
+  const handleCloseReplacePanel = useCallback(
+    (source: StopActivationSource = "pointer") => {
+      if (isApplyingDispatchEdit) return;
+      const origin = replaceOriginRef.current;
+      const effectiveSource: StopActivationSource =
+        source === "keyboard" || origin?.source === "keyboard"
+          ? "keyboard"
+          : "pointer";
+      const originStopIndex = origin?.stopIndex ?? replaceStopIndex;
+      setActiveDispatchPanel("none");
+      setDispatchEditError(null);
+      setReplacePanelFocusRequestId(0);
+      setReplaceErrorFocusRequestId(0);
+      replaceOriginRef.current = null;
+      if (
+        resolveReplacePanelFocusTarget("cancel", effectiveSource) ===
+        "origin_stop"
+      ) {
+        focusOriginStopControl(originStopIndex);
+      }
+    },
+    [isApplyingDispatchEdit, replaceStopIndex, focusOriginStopControl]
+  );
+
+  const handleApplyReplacement = async (
+    source: StopActivationSource = "pointer"
+  ) => {
+    const effectiveSource: StopActivationSource =
+      source === "keyboard" || replaceOriginRef.current?.source === "keyboard"
+        ? "keyboard"
+        : "pointer";
     setIsApplyingDispatchEdit(true);
     setDispatchEditError(null);
     setCandidateCheckError(null);
@@ -721,6 +801,12 @@ export function BreakPlannerWorkspace({
           "Replacement not applied — live OSRM routing failed (service unavailable). Your original route and break plan were kept unchanged.";
         setDispatchEditError(message);
         setAnnouncement(message);
+        if (
+          resolveReplacePanelFocusTarget("apply_error", effectiveSource) ===
+          "retry_button"
+        ) {
+          setReplaceErrorFocusRequestId((n) => n + 1);
+        }
         return;
       }
 
@@ -734,7 +820,16 @@ export function BreakPlannerWorkspace({
       setStopSelection(closeSelectedStop());
       setIsBreakdownExpanded(getDefaultBreakdownExpanded());
       setDispatchEditError(null);
+      setReplacePanelFocusRequestId(0);
+      setReplaceErrorFocusRequestId(0);
+      replaceOriginRef.current = null;
       setRouteSessionVersion((v) => v + 1);
+      if (
+        resolveReplacePanelFocusTarget("apply_success", effectiveSource) ===
+        "revert_button"
+      ) {
+        setRevertFocusRequestId((n) => n + 1);
+      }
       setAnnouncement(
         `Replaced ${data.replacement.originalStop.shortName} with ${data.replacement.replacementStop.shortName} via live OSRM (${data.replacement.liveCallsMade} live calls for Leg ${data.replacement.changedLegIndices[0]} and Leg ${data.replacement.changedLegIndices[1]}).`
       );
@@ -744,6 +839,12 @@ export function BreakPlannerWorkspace({
       const message = `Replacement not applied — live OSRM routing failed (${reason}). Your original route and break plan were kept unchanged.`;
       setDispatchEditError(message);
       setAnnouncement(message);
+      if (
+        resolveReplacePanelFocusTarget("apply_error", effectiveSource) ===
+        "retry_button"
+      ) {
+        setReplaceErrorFocusRequestId((n) => n + 1);
+      }
     } finally {
       setIsApplyingDispatchEdit(false);
     }
@@ -880,9 +981,12 @@ export function BreakPlannerWorkspace({
   };
 
   // Instant 0-network Undo/Revert back to verified cached baseline
-  const handleUndoDispatchEdit = () => {
+  const handleUndoDispatchEdit = (source: StopActivationSource = "pointer") => {
     if (!activeDispatchEdit) return;
     const isSkip = activeDispatchEdit.kind === "skip";
+    const originStopIndex = isSkip
+      ? activeDispatchEdit.skippedStopIndex
+      : activeDispatchEdit.replacedStopIndex;
     const summaryLabel = isSkip
       ? `Stop ${activeDispatchEdit.skippedStop.code} (${activeDispatchEdit.skippedStop.shortName})`
       : activeDispatchEdit.originalStop.shortName;
@@ -913,6 +1017,9 @@ export function BreakPlannerWorkspace({
     setDispatchEditError(null);
     setCandidateCheckError(null);
     setRouteSessionVersion((v) => v + 1);
+    if (source === "keyboard") {
+      focusOriginStopControl(originStopIndex);
+    }
     setAnnouncement(
       `${isSkip ? "Undid skip and restored" : "Reverted replacement back to"} ${summaryLabel} using the offline cached route (0 OSRM calls).`
     );
@@ -1248,6 +1355,7 @@ export function BreakPlannerWorkspace({
               setIsBreakdownExpanded((v) => !v)
             }
             onUndoDispatchEdit={handleUndoDispatchEdit}
+            undoDispatchButtonRef={undoDispatchButtonRef}
             onSelectLegFilter={setLegFilter}
             onRemoveAddedBreak={handleRemoveAddedBreak}
             onDismissPreview={() => setPreviewTarget(null)}
@@ -1278,12 +1386,11 @@ export function BreakPlannerWorkspace({
               currentEditSummary={formatCurrentEditSummary(activeDispatchEdit)}
               isLoading={isApplyingDispatchEdit}
               error={dispatchEditError}
+              focusRequestId={replacePanelFocusRequestId}
+              errorFocusRequestId={replaceErrorFocusRequestId}
               onApply={handleApplyReplacement}
               onRetry={handleApplyReplacement}
-              onClose={() => {
-                setActiveDispatchPanel("none");
-                setDispatchEditError(null);
-              }}
+              onClose={handleCloseReplacePanel}
             />
           )}
 

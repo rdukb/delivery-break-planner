@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -14,6 +14,7 @@ import {
   UNCACHED_REPLACEMENT_LANDMARKS,
   getInteriorDeliveryStops,
 } from "@/lib/replaceDelivery";
+import type { StopActivationSource } from "@/lib/stopSelection";
 
 interface ReplaceDeliveryPanelProps {
   stops: readonly FixedStop[];
@@ -26,9 +27,11 @@ interface ReplaceDeliveryPanelProps {
   currentEditSummary?: string | null;
   isLoading: boolean;
   error: string | null;
-  onApply: () => void;
-  onRetry: () => void;
-  onClose: () => void;
+  focusRequestId?: number;
+  errorFocusRequestId?: number;
+  onApply: (source?: StopActivationSource) => void;
+  onRetry: (source?: StopActivationSource) => void;
+  onClose: (source?: StopActivationSource) => void;
 }
 
 export function ReplaceDeliveryPanel({
@@ -42,10 +45,49 @@ export function ReplaceDeliveryPanel({
   currentEditSummary,
   isLoading,
   error,
+  focusRequestId = 0,
+  errorFocusRequestId = 0,
   onApply,
   onRetry,
   onClose,
 }: ReplaceDeliveryPanelProps) {
+  const landmarkFieldsetRef = useRef<HTMLFieldSetElement | null>(null);
+  const retryButtonRef = useRef<HTMLButtonElement | null>(null);
+  const lastHandledFocusIdRef = useRef<number>(0);
+  const lastHandledErrorFocusIdRef = useRef<number>(0);
+
+  // Move focus into the replacement landmark radio group when opened via keyboard
+  useEffect(() => {
+    if (
+      focusRequestId === 0 ||
+      lastHandledFocusIdRef.current === focusRequestId
+    ) {
+      return;
+    }
+    const fieldset = landmarkFieldsetRef.current;
+    if (!fieldset) return;
+    const target =
+      fieldset.querySelector<HTMLInputElement>('input[type="radio"]:checked') ??
+      fieldset.querySelector<HTMLInputElement>('input[type="radio"]');
+    lastHandledFocusIdRef.current = focusRequestId;
+    if (target) {
+      target.scrollIntoView({ block: "nearest" });
+      target.focus({ preventScroll: true });
+    }
+  }, [focusRequestId]);
+
+  // If keyboard Apply fails, focus Retry inside the error alert rather than dropping to body
+  useEffect(() => {
+    if (
+      !error ||
+      errorFocusRequestId === 0 ||
+      lastHandledErrorFocusIdRef.current === errorFocusRequestId
+    ) {
+      return;
+    }
+    lastHandledErrorFocusIdRef.current = errorFocusRequestId;
+    retryButtonRef.current?.focus();
+  }, [error, errorFocusRequestId]);
   const interiorStops = getInteriorDeliveryStops(stops);
   const prevStop = stops[selectedStopIndex - 1];
   const targetStop = stops[selectedStopIndex];
@@ -62,6 +104,12 @@ export function ReplaceDeliveryPanel({
     <section
       aria-label="Replace interior delivery stop via live OSRM"
       data-testid="replace-delivery-panel"
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !isLoading) {
+          e.preventDefault();
+          onClose("keyboard");
+        }
+      }}
       className="flex min-h-[168px] max-h-[40vh] shrink flex-col overflow-hidden border-b-2 border-indigo-600 bg-indigo-50/40"
     >
       {/* Pinned Panel Header */}
@@ -80,7 +128,7 @@ export function ReplaceDeliveryPanel({
         </div>
         <button
           type="button"
-          onClick={onClose}
+          onClick={(e) => onClose(e.detail === 0 ? "keyboard" : "pointer")}
           disabled={isLoading}
           aria-label="Close replace delivery panel"
           className="rounded p-0.5 text-slate-500 hover:bg-indigo-100 hover:text-slate-900 disabled:opacity-40"
@@ -126,7 +174,11 @@ export function ReplaceDeliveryPanel({
         </div>
 
         {/* Step 2: Uncached Public Replacement Landmark */}
-        <fieldset className="space-y-1.5" disabled={isLoading}>
+        <fieldset
+          ref={landmarkFieldsetRef}
+          className="space-y-1.5"
+          disabled={isLoading}
+        >
           <legend className="text-[11px] font-semibold text-slate-700">
             Uncached public replacement landmark
           </legend>
@@ -220,8 +272,12 @@ export function ReplaceDeliveryPanel({
             </div>
             <div className="flex items-center gap-2 pl-5">
               <button
+                ref={retryButtonRef}
                 type="button"
-                onClick={onRetry}
+                data-testid="replace-retry-button"
+                onClick={(e) =>
+                  onRetry(e.detail === 0 ? "keyboard" : "pointer")
+                }
                 disabled={isLoading}
                 className="inline-flex items-center gap-1 rounded bg-rose-700 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-800 disabled:opacity-40"
               >
@@ -230,7 +286,9 @@ export function ReplaceDeliveryPanel({
               </button>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={(e) =>
+                  onClose(e.detail === 0 ? "keyboard" : "pointer")
+                }
                 disabled={isLoading}
                 className="rounded border border-rose-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-900 hover:bg-rose-100"
               >
@@ -243,7 +301,8 @@ export function ReplaceDeliveryPanel({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onApply}
+            data-testid="replace-apply-button"
+            onClick={(e) => onApply(e.detail === 0 ? "keyboard" : "pointer")}
             disabled={isLoading}
             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
           >
@@ -264,7 +323,8 @@ export function ReplaceDeliveryPanel({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            data-testid="replace-cancel-button"
+            onClick={(e) => onClose(e.detail === 0 ? "keyboard" : "pointer")}
             disabled={isLoading}
             className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
           >
