@@ -83,6 +83,8 @@ interface RouteMapProps {
   proposedReplacement?: ProposedReplacementPreview | null;
   proposedSkip?: ProposedSkipPreview | null;
   minStopMin: number;
+  selectedStopIndex?: number | null;
+  onSelectDeliveryStop?: (stopIndex: number) => void;
   selectedCandidateId: string | null;
   onSelectCandidateFromMap: (candidateId: string) => void;
   onAddPreviewBreak: () => void;
@@ -105,6 +107,8 @@ export function RouteMap({
   proposedReplacement,
   proposedSkip,
   minStopMin,
+  selectedStopIndex = null,
+  onSelectDeliveryStop,
   selectedCandidateId,
   onSelectCandidateFromMap,
   onAddPreviewBreak,
@@ -121,6 +125,8 @@ export function RouteMap({
 
   const onSelectCandidateRef = useRef(onSelectCandidateFromMap);
   onSelectCandidateRef.current = onSelectCandidateFromMap;
+  const onSelectDeliveryStopRef = useRef(onSelectDeliveryStop);
+  onSelectDeliveryStopRef.current = onSelectDeliveryStop;
 
   const fitRouteBounds = () => {
     const map = mapRef.current;
@@ -424,12 +430,14 @@ export function RouteMap({
 
     stopMarkersRef.current.forEach((m) => m.remove());
     stopMarkersRef.current = [];
+    const activeTooltips: maplibregl.Popup[] = [];
 
     for (let idx = 0; idx < stops.length; idx++) {
       const stop = stops[idx];
       const isStart = stop.role === "start";
       const isReplaced = replacedStopIndex === idx;
       const isSkipped = skippedStopIndex === idx;
+      const isSelectedStop = selectedStopIndex === idx;
       const isPendingReplacement =
         proposedReplacement?.targetStopIndex === idx;
       const isPendingSkip = proposedSkip?.skippedStopIndex === idx;
@@ -445,14 +453,24 @@ export function RouteMap({
       wrapper.style.alignItems = "center";
       wrapper.style.pointerEvents = "auto";
 
-      const el = document.createElement("div");
+      const el = document.createElement("button");
+      el.type = "button";
       el.className = "fixed-stop-marker";
       el.dataset.stopCode = stop.code;
+      el.dataset.stopIndex = String(idx);
+      el.setAttribute(
+        "aria-label",
+        isStart
+          ? `Start: ${stop.name}`
+          : `Stop ${stop.code}: ${stop.name}${isSkipped ? " (Skipped)" : isReplaced ? " (Replaced)" : ""}`
+      );
+      el.setAttribute("aria-expanded", String(isSelectedStop));
       if (isSkipped) {
         el.dataset.skippedStopMarker = stop.code;
       }
       el.style.width = isSkipped ? "24px" : "28px";
       el.style.height = isSkipped ? "24px" : "28px";
+      el.style.padding = "0";
       el.style.borderRadius = "9999px";
       el.style.display = "flex";
       el.style.alignItems = "center";
@@ -471,21 +489,23 @@ export function RouteMap({
           ? "3px solid #f59e0b"
           : isPendingBridgeAnchor
             ? "3px solid #4f46e5"
-            : isSkipped
-              ? "2px dashed #64748b"
-              : "2.5px solid #ffffff";
+            : isSelectedStop
+              ? "3px solid #4f46e5"
+              : isSkipped
+                ? "2px dashed #64748b"
+                : "2.5px solid #ffffff";
       el.style.boxShadow = isPendingSkip
         ? "0 0 0 4px rgba(225, 29, 72, 0.28), 0 3px 10px rgba(15, 23, 42, 0.35)"
         : isPendingReplacement
           ? "0 0 0 4px rgba(245, 158, 11, 0.35), 0 3px 10px rgba(15, 23, 42, 0.35)"
-          : isPendingBridgeAnchor
+          : isPendingBridgeAnchor || isSelectedStop
             ? "0 0 0 4px rgba(79, 70, 229, 0.28), 0 3px 10px rgba(15, 23, 42, 0.3)"
             : isSkipped
               ? "0 1px 4px rgba(15, 23, 42, 0.2)"
               : "0 2px 8px rgba(15, 23, 42, 0.35)";
-      el.style.opacity = isSkipped ? "0.72" : "1";
+      el.style.opacity = isSkipped ? "0.78" : "1";
       el.style.textDecoration = isSkipped ? "line-through" : "none";
-      el.style.cursor = "default";
+      el.style.cursor = "pointer";
       el.textContent = stop.code;
       wrapper.appendChild(el);
 
@@ -572,13 +592,24 @@ export function RouteMap({
       el.addEventListener("mouseleave", () => {
         tooltip.remove();
       });
+      el.addEventListener("click", (event) => {
+        event.stopPropagation();
+        tooltip.remove();
+        onSelectDeliveryStopRef.current?.(idx);
+      });
 
       stopMarkersRef.current.push(marker);
+      activeTooltips.push(tooltip);
     }
+
+    return () => {
+      activeTooltips.forEach((t) => t.remove());
+    };
   }, [
     stops,
     replacedStopIndex,
     skippedStopIndex,
+    selectedStopIndex,
     proposedReplacement,
     proposedSkip,
     mapReady,
