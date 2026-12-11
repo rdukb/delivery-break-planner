@@ -26,7 +26,6 @@ import { formatBreakTimeLeftCompact } from "@/lib/timeFormatting";
 import { formatSignedMinutes } from "@/lib/replaceDelivery";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 import type { StopActivationSource } from "@/lib/stopSelection";
-import type { SamplePromptState } from "@/lib/workspaceUi";
 
 interface ItineraryStripProps {
   stops: readonly FixedStop[];
@@ -59,12 +58,7 @@ interface ItineraryStripProps {
   onSelectLegFilter: (leg: LegFilter) => void;
   onRemoveAddedBreak: () => void;
   onDismissPreview: () => void;
-  samplePrompt?: SamplePromptState | null;
-  isDemoMode?: boolean;
-  onDismissSamplePrompt?: () => void;
-  onExitDemoToPlanner?: () => void;
-  onReplayDemo?: () => void;
-  onApplySampleBudgetFallback?: () => void;
+  demoHighlightStopIndex?: number | null;
 }
 
 export function ItineraryStrip({
@@ -90,12 +84,7 @@ export function ItineraryStrip({
   onSelectLegFilter,
   onRemoveAddedBreak,
   onDismissPreview,
-  samplePrompt,
-  isDemoMode = false,
-  onDismissSamplePrompt,
-  onExitDemoToPlanner,
-  onReplayDemo,
-  onApplySampleBudgetFallback,
+  demoHighlightStopIndex = null,
 }: ItineraryStripProps) {
   const activeBreakRowRef = useRef<HTMLLIElement | null>(null);
 
@@ -204,131 +193,6 @@ export function ItineraryStrip({
           </button>
         </div>
       </div>
-
-      {/* Single Compact Demo Hint / Completion Bar (no modal, no auto-expand, never shrinks map) */}
-      {samplePrompt ? (
-        <div
-          role="status"
-          data-testid="sample-guide-prompt"
-          data-sample-phase={samplePrompt.phase}
-          className={`rounded-md border px-2.5 py-1.5 text-[11px] leading-snug ${
-            samplePrompt.phase === "skip_fits"
-              ? "border-emerald-300 bg-emerald-50 text-emerald-950"
-              : samplePrompt.phase === "routing_failed"
-                ? "border-amber-300 bg-amber-50 text-amber-950"
-                : samplePrompt.phase === "budget_fallback"
-                  ? "border-slate-300 bg-white text-slate-800"
-                  : "border-indigo-300 bg-indigo-50 text-indigo-950"
-          }`}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <p className="font-medium">{samplePrompt.message}</p>
-
-              <div className="flex flex-wrap items-center gap-1.5">
-                {samplePrompt.phase === "prompt_skip" && (
-                  <span className="text-[10px] font-semibold text-indigo-700">
-                    ↑ Skip above
-                  </span>
-                )}
-
-                {samplePrompt.phase === "skip_fits" && onExitDemoToPlanner && (
-                  <button
-                    type="button"
-                    data-testid="demo-back-to-planner"
-                    onClick={onExitDemoToPlanner}
-                    className="rounded border border-emerald-600 bg-emerald-700 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-800"
-                  >
-                    Back to planner
-                  </button>
-                )}
-
-                {samplePrompt.phase !== "skip_fits" && onExitDemoToPlanner && (
-                  <button
-                    type="button"
-                    data-testid="demo-back-to-planner"
-                    onClick={onExitDemoToPlanner}
-                    className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-800 hover:bg-slate-50"
-                  >
-                    Back to planner
-                  </button>
-                )}
-
-                {(samplePrompt.phase === "skip_fits" ||
-                  samplePrompt.phase === "routing_failed" ||
-                  samplePrompt.phase === "budget_fallback") &&
-                  onReplayDemo && (
-                    <button
-                      type="button"
-                      data-testid="demo-replay"
-                      onClick={onReplayDemo}
-                      className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-800 hover:bg-slate-50"
-                    >
-                      Replay demo
-                    </button>
-                  )}
-
-                {samplePrompt.phase === "routing_failed" &&
-                  onApplySampleBudgetFallback && (
-                    <>
-                      <button
-                        type="button"
-                        data-testid="sample-budget-fallback-button"
-                        onClick={onApplySampleBudgetFallback}
-                        className="rounded border border-amber-400 bg-white px-2 py-0.5 text-[10px] font-semibold text-amber-950 hover:bg-amber-100"
-                      >
-                        Set {samplePrompt.fallbackSlackMin} min Overall Slack
-                      </button>
-                      <span className="text-[10px] font-medium text-amber-900">
-                        (budget change, not a dispatch change)
-                      </span>
-                    </>
-                  )}
-              </div>
-            </div>
-            {onDismissSamplePrompt && (
-              <button
-                type="button"
-                onClick={onDismissSamplePrompt}
-                aria-label="Dismiss sample prompt"
-                className="shrink-0 rounded p-0.5 opacity-70 hover:bg-black/5 hover:opacity-100"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        </div>
-      ) : isDemoMode && onExitDemoToPlanner ? (
-        /* If user dismissed the hint while still in demo mode, keep Back to planner & Replay demo compactly accessible */
-        <div
-          data-testid="demo-exit-strip"
-          className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[10px] text-slate-700"
-        >
-          <span className="font-semibold text-slate-600">
-            30-second demo active
-          </span>
-          <div className="flex items-center gap-1.5">
-            {onReplayDemo && (
-              <button
-                type="button"
-                data-testid="demo-replay"
-                onClick={onReplayDemo}
-                className="rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-800 hover:bg-slate-50"
-              >
-                Replay demo
-              </button>
-            )}
-            <button
-              type="button"
-              data-testid="demo-back-to-planner"
-              onClick={onExitDemoToPlanner}
-              className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 font-semibold text-slate-800 hover:bg-slate-100"
-            >
-              Back to planner
-            </button>
-          </div>
-        </div>
-      ) : null}
 
       {/* Single-Line Finish-Target Slack Summary Bar (collapsed by default; ONLY Revert/Undo button) */}
       {activeDispatchEdit && (
@@ -604,6 +468,8 @@ export function ItineraryStrip({
               const isStart = item.stop.role === "start";
               const stopIdx = stops.findIndex((s) => s.id === item.stop.id);
               const isSelected = selectedStopIndex === stopIdx;
+              const isDemoTargetRow =
+                demoHighlightStopIndex === stopIdx && !isSelected;
               const isReplacedStop =
                 activeDispatchEdit?.kind === "replace" &&
                 activeDispatchEdit.replacedStopIndex === stopIdx;
@@ -623,7 +489,7 @@ export function ItineraryStrip({
                     aria-label={
                       isStart
                         ? `Start: ${item.stop.name} — view stop details`
-                        : `Stop ${item.stop.code}: ${item.stop.name}${isReplacedStop ? " (Replaced)" : ""} — open stop actions`
+                        : `Stop ${item.stop.code}: ${item.stop.name}${isReplacedStop ? " (Replaced)" : isDemoTargetRow ? " (Canceled in demo)" : ""} — open stop actions`
                     }
                     onClick={(e) =>
                       onSelectDeliveryStop?.(
@@ -634,9 +500,11 @@ export function ItineraryStrip({
                     className={`flex w-full items-center justify-between gap-2 text-left text-xs rounded px-1.5 py-0.5 transition-colors ${
                       isSelected
                         ? "bg-indigo-100/90 border border-indigo-500 ring-1 ring-indigo-500/35"
-                        : isReplacedStop
-                          ? "bg-indigo-100/80 border border-indigo-300 hover:bg-indigo-100"
-                          : "border border-transparent hover:bg-slate-200/60"
+                        : isDemoTargetRow
+                          ? "bg-amber-50/95 border border-amber-400 hover:bg-amber-100/80"
+                          : isReplacedStop
+                            ? "bg-indigo-100/80 border border-indigo-300 hover:bg-indigo-100"
+                            : "border border-transparent hover:bg-slate-200/60"
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -656,6 +524,11 @@ export function ItineraryStrip({
                           <span className="font-semibold text-slate-900 truncate">
                             {item.stop.shortName}
                           </span>
+                          {isDemoTargetRow && (
+                            <span className="shrink-0 rounded bg-amber-100 border border-amber-300 px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wide text-amber-900">
+                              Canceled
+                            </span>
+                          )}
                           {isReplacedStop && (
                             <span className="shrink-0 rounded bg-indigo-600 px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wide text-white">
                               Replaced · Live OSRM

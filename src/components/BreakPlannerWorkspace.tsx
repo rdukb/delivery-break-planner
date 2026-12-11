@@ -352,7 +352,6 @@ export function BreakPlannerWorkspace({
     resetRouteInteractionState(samplePresetId);
 
     setPreDemoSnapshot(preservedSnapshot);
-    setIsItineraryCompact(true);
     setSlackMin(SAMPLE_SCENARIO_CONFIG.slackMin);
     setMinStopMin(SAMPLE_SCENARIO_CONFIG.minStopMin);
     setSkipStopIndex(SAMPLE_SCENARIO_CONFIG.skipStopIndex);
@@ -370,8 +369,8 @@ export function BreakPlannerWorkspace({
     setSampleBudgetFallbackApplied(false);
     setAnnouncement(
       isReplay
-        ? "Replayed 30-second demo from offline cache (0 OSRM calls): Safeway (1305 S Winchester Blvd, Leg 9) is Tight at 9 min 37 sec."
-        : "Loaded 30-second demo from offline cache (0 OSRM calls): 12 min Overall Slack, 10 min Min Stop, with Safeway (1305 S Winchester Blvd, Leg 9) added as Tight (9 min 37 sec available). Use Skip in Fixed Itinerary to skip Stop 6."
+        ? "Replayed 30-second demo from offline cache (0 OSRM calls): Safeway (1305 S Winchester Blvd, Leg 9) has 9 min 37 sec available. Select Stop 6 on the map or in the itinerary."
+        : "Loaded 30-second demo from offline cache (0 OSRM calls): You have 9 min 37 sec at Safeway, just short of your 10-minute break. Dispatch canceled Stop 6. Select Stop 6 on the map or in the itinerary."
     );
   };
 
@@ -382,6 +381,8 @@ export function BreakPlannerWorkspace({
   const handleExitDemoToPlanner = () => {
     const snap = preDemoSnapshot;
     setActiveDispatchPanel("none");
+    setStopSelection(closeSelectedStop());
+    setPreEditPreviewTarget(null);
     setDispatchEditError(null);
     setImportError(null);
     setCandidateCheckError(null);
@@ -1183,6 +1184,8 @@ export function BreakPlannerWorkspace({
         activeDispatchEdit,
         addedBreak,
         sampleSafewayPlaceId,
+        selectedStopIndex: stopSelection.selectedStopIndex,
+        selectedStopMode: stopSelection.mode,
         hasSkipRoutingError:
           stopSelection.mode === "skip" && Boolean(dispatchEditError),
         budgetFallbackApplied: sampleBudgetFallbackApplied,
@@ -1193,11 +1196,17 @@ export function BreakPlannerWorkspace({
       activeDispatchEdit,
       addedBreak,
       sampleSafewayPlaceId,
+      stopSelection.selectedStopIndex,
       stopSelection.mode,
       dispatchEditError,
       sampleBudgetFallbackApplied,
     ]
   );
+
+  const demoHighlightStopIndex =
+    samplePrompt?.phase === "prompt_select_stop"
+      ? SAMPLE_SCENARIO_CONFIG.skipStopIndex
+      : null;
 
   // Compact in-popup Skip confirmation state (anchored directly on the selected map pin)
   const skipConfirmState = useMemo<StopPopupSkipConfirmState | null>(() => {
@@ -1381,12 +1390,7 @@ export function BreakPlannerWorkspace({
             onSelectLegFilter={setLegFilter}
             onRemoveAddedBreak={handleRemoveAddedBreak}
             onDismissPreview={handleDismissPreview}
-            samplePrompt={samplePrompt}
-            isDemoMode={isSampleActive}
-            onDismissSamplePrompt={() => setIsSampleDismissed(true)}
-            onExitDemoToPlanner={handleExitDemoToPlanner}
-            onReplayDemo={handleReplayDemo}
-            onApplySampleBudgetFallback={handleApplySampleBudgetFallback}
+            demoHighlightStopIndex={demoHighlightStopIndex}
           />
 
           {/* Replacement Landmark Panel in the sidebar (Skip confirms inline on the map pin popup) */}
@@ -1708,6 +1712,12 @@ export function BreakPlannerWorkspace({
           stopPopupFocusRequestId={stopPopupFocusRequestId}
           skipConfirmState={skipConfirmState}
           activeDispatchEdit={activeDispatchEdit}
+          demoPrompt={samplePrompt}
+          isDemoMode={isSampleActive}
+          demoHighlightStopIndex={demoHighlightStopIndex}
+          onExitDemoToPlanner={handleExitDemoToPlanner}
+          onReplayDemo={handleReplayDemo}
+          onApplySampleBudgetFallback={handleApplySampleBudgetFallback}
           onSelectDeliveryStop={handleSelectDeliveryStop}
           onCloseStopPopup={handleCloseStopPopup}
           onStartSkipFromStopPopup={handleStartSkipFromStopPopup}

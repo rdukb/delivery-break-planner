@@ -11,7 +11,9 @@ import {
   type RouteFetcher,
 } from "@/lib/replaceDelivery";
 import {
+  DEMO_APPLY_SKIP_COPY,
   DEMO_COMPLETE_COPY,
+  DEMO_SELECT_SKIP_IN_POPUP_COPY,
   DEMO_START_HINT_COPY,
   PLANNER_DEFAULT_BUDGET,
   ROUTE_LOAD_FILTER_RESET,
@@ -23,6 +25,7 @@ import {
   deriveSamplePromptState,
   findSampleSafewayCandidate,
   formatCurrentEditSummary,
+  formatDemoCompleteCopy,
   getDefaultBreakdownExpanded,
   getDefaultItineraryCompact,
   getItineraryDispatchControlVisibility,
@@ -409,7 +412,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
       )
     ).toBe("9 min 37 sec available (10 min minimum)");
 
-    // 3. Initial sample prompt matches exact Start copy
+    // 3. Initial sample prompt matches exact 2C Start copy (using real Safeway time)
     const initialPrompt = deriveSamplePromptState({
       isSampleActive: true,
       isSampleDismissed: false,
@@ -425,16 +428,65 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
         geometry: null,
       },
       sampleSafewayPlaceId: safeway.place.id,
+      selectedStopIndex: null,
+      selectedStopMode: "overview",
       hasSkipRoutingError: false,
       budgetFallbackApplied: false,
     });
-    expect(initialPrompt?.phase).toBe("prompt_skip");
+    expect(initialPrompt?.phase).toBe("prompt_select_stop");
     expect(initialPrompt?.message).toBe(
-      "Dispatch canceled Stop 6. Skip it to see whether your 10-minute break fits."
+      "You have 9 min 37 sec at Safeway, just short of your 10-minute break. Dispatch canceled Stop 6. Select it on the map."
     );
     expect(initialPrompt?.message).toBe(DEMO_START_HINT_COPY);
 
-    // 4. Live routing failure keeps demo incomplete (never shows Demo complete), keeps route intact, offers fallback
+    // 3b. Selecting Stop 6 transitions cleanly through single-hint popup steps
+    const popupOverviewPrompt = deriveSamplePromptState({
+      isSampleActive: true,
+      isSampleDismissed: false,
+      activeDispatchEdit: null,
+      addedBreak: {
+        placeId: safeway.place.id,
+        placeName: safeway.place.name,
+        primaryCategory: safeway.place.primaryCategory,
+        legIndex: 9,
+        addedDriveSec: safewayEval!.addedDriveSec,
+        timeLeftSec: safewayEval!.timeLeftSec,
+        fitStatus: "tight",
+        geometry: null,
+      },
+      sampleSafewayPlaceId: safeway.place.id,
+      selectedStopIndex: 6,
+      selectedStopMode: "overview",
+      hasSkipRoutingError: false,
+      budgetFallbackApplied: false,
+    });
+    expect(popupOverviewPrompt?.phase).toBe("prompt_skip_in_popup");
+    expect(popupOverviewPrompt?.message).toBe(DEMO_SELECT_SKIP_IN_POPUP_COPY);
+
+    const popupSkipConfirmPrompt = deriveSamplePromptState({
+      isSampleActive: true,
+      isSampleDismissed: false,
+      activeDispatchEdit: null,
+      addedBreak: {
+        placeId: safeway.place.id,
+        placeName: safeway.place.name,
+        primaryCategory: safeway.place.primaryCategory,
+        legIndex: 9,
+        addedDriveSec: safewayEval!.addedDriveSec,
+        timeLeftSec: safewayEval!.timeLeftSec,
+        fitStatus: "tight",
+        geometry: null,
+      },
+      sampleSafewayPlaceId: safeway.place.id,
+      selectedStopIndex: 6,
+      selectedStopMode: "skip",
+      hasSkipRoutingError: false,
+      budgetFallbackApplied: false,
+    });
+    expect(popupSkipConfirmPrompt?.phase).toBe("prompt_apply_skip");
+    expect(popupSkipConfirmPrompt?.message).toBe(DEMO_APPLY_SKIP_COPY);
+
+    // 4. Live routing failure keeps demo incomplete (never shows completion copy), keeps route intact, offers fallback
     const failedPrompt = deriveSamplePromptState({
       isSampleActive: true,
       isSampleDismissed: false,
@@ -450,11 +502,13 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
         geometry: null,
       },
       sampleSafewayPlaceId: safeway.place.id,
+      selectedStopIndex: 6,
+      selectedStopMode: "skip",
       hasSkipRoutingError: true,
       budgetFallbackApplied: false,
     });
     expect(failedPrompt?.phase).toBe("routing_failed");
-    expect(failedPrompt?.message).not.toContain("Demo complete");
+    expect(failedPrompt?.message).not.toContain("same Safeway break now fits");
     if (failedPrompt?.phase === "routing_failed") {
       expect(failedPrompt.fallbackSlackMin).toBe(15);
     }
@@ -478,10 +532,12 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
       budgetFallbackApplied: true,
     });
     expect(budgetFallbackPrompt?.phase).toBe("budget_fallback");
-    expect(budgetFallbackPrompt?.message).not.toContain("Demo complete");
+    expect(budgetFallbackPrompt?.message).not.toContain(
+      "same Safeway break now fits"
+    );
     expect(budgetFallbackPrompt?.message).toMatch(/budget change, not a dispatch change/i);
 
-    // 5. Successful live skip of Stop 6 -> renders exact Demo complete copy
+    // 5. Successful live skip of Stop 6 -> renders exact 2C completion copy using calculated time
     const okFetcher: RouteFetcher = vi.fn(async (waypoints) => ({
       ok: true as const,
       durationSec: 210,
@@ -517,9 +573,12 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     });
     expect(afterSkipPrompt?.phase).toBe("skip_fits");
     expect(afterSkipPrompt?.message).toBe(
-      "Demo complete. The same Safeway stop now has about 13 minutes. Skipping Stop 6 freed up driving time."
+      "The same Safeway break now fits: about 13 minutes available. Skipping Stop 6 freed up driving time."
     );
     expect(afterSkipPrompt?.message).toBe(DEMO_COMPLETE_COPY);
+    expect(formatDemoCompleteCopy(840)).toBe(
+      "The same Safeway break now fits: about 14 minutes available. Skipping Stop 6 freed up driving time."
+    );
 
     // 6. Undo reverses only the skip and stays in demo mode (returns to Start hint)
     const afterUndoPrompt = deriveSamplePromptState({
@@ -540,7 +599,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
       hasSkipRoutingError: false,
       budgetFallbackApplied: false,
     });
-    expect(afterUndoPrompt?.phase).toBe("prompt_skip");
+    expect(afterUndoPrompt?.phase).toBe("prompt_select_stop");
     expect(afterUndoPrompt?.message).toBe(DEMO_START_HINT_COPY);
 
     // 7. Dismissing hides prompt cleanly

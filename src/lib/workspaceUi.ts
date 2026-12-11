@@ -16,6 +16,8 @@ import {
   type UncachedReplacementLandmark,
 } from "@/lib/replaceDelivery";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
+import type { StopActionMode } from "@/lib/stopSelection";
+import { needsExactSecondsForAvailable } from "@/lib/timeFormatting";
 
 export const PLANNER_DEFAULT_BUDGET = {
   slackMin: 12,
@@ -137,7 +139,15 @@ export function capturePreDemoSnapshot(
 
 export type SamplePromptState =
   | {
-      phase: "prompt_skip";
+      phase: "prompt_select_stop";
+      message: string;
+    }
+  | {
+      phase: "prompt_skip_in_popup";
+      message: string;
+    }
+  | {
+      phase: "prompt_apply_skip";
       message: string;
     }
   | {
@@ -155,10 +165,48 @@ export type SamplePromptState =
     };
 
 export const DEMO_START_HINT_COPY =
-  "Dispatch canceled Stop 6. Skip it to see whether your 10-minute break fits." as const;
+  "You have 9 min 37 sec at Safeway, just short of your 10-minute break. Dispatch canceled Stop 6. Select it on the map." as const;
 
-export const DEMO_COMPLETE_COPY =
-  "Demo complete. The same Safeway stop now has about 13 minutes. Skipping Stop 6 freed up driving time." as const;
+export const DEMO_SELECT_SKIP_IN_POPUP_COPY =
+  "Click Skip Stop 6 in the popup, then Apply Skip to recalculate the route." as const;
+
+export const DEMO_APPLY_SKIP_COPY =
+  "Click Apply Skip to bridge Stop 5 → Stop 7 via live routing and recheck Safeway." as const;
+
+export function formatDemoStartHint(timeLeftSec: number | null): string {
+  if (timeLeftSec === null || !Number.isFinite(timeLeftSec)) {
+    return DEMO_START_HINT_COPY;
+  }
+  const minStopSec = SAMPLE_SCENARIO_CONFIG.minStopMin * 60;
+  let availableLabel: string;
+  if (needsExactSecondsForAvailable(timeLeftSec, minStopSec)) {
+    const boundedSec = Math.min(
+      Math.max(1, Math.round(timeLeftSec)),
+      Math.max(1, Math.floor(minStopSec) - 1)
+    );
+    const mins = Math.floor(boundedSec / 60);
+    const secs = boundedSec % 60;
+    availableLabel =
+      mins === 0
+        ? `${secs} sec`
+        : secs === 0
+          ? `${mins} min`
+          : `${mins} min ${secs} sec`;
+  } else {
+    availableLabel = `${Math.max(0, Math.round(timeLeftSec / 60))} min`;
+  }
+  return `You have ${availableLabel} at Safeway, just short of your ${SAMPLE_SCENARIO_CONFIG.minStopMin}-minute break. Dispatch canceled Stop 6. Select it on the map.`;
+}
+
+export function formatDemoCompleteCopy(timeLeftSec: number | null): string {
+  const approxMin =
+    timeLeftSec !== null && Number.isFinite(timeLeftSec)
+      ? Math.max(1, Math.round(timeLeftSec / 60))
+      : 13;
+  return `The same Safeway break now fits: about ${approxMin} ${approxMin === 1 ? "minute" : "minutes"} available. Skipping Stop 6 freed up driving time.`;
+}
+
+export const DEMO_COMPLETE_COPY = formatDemoCompleteCopy(13 * 60);
 
 /**
  * Finds the cached Safeway at 1305 S Winchester Blvd (Leg 9) in the 10-stop route.
@@ -180,10 +228,12 @@ export function findSampleSafewayCandidate(
 }
 
 /**
- * Pure state machine for the optional, dismissible 30-second demo inline prompt.
- * - Returns null on normal load (never auto-launches) or once dismissed.
+ * Pure state machine for the optional 30-second demo prompt near the map.
+ * - Returns null on normal load (never auto-launches).
+ * - Shows one hint at a time guiding through the real planner controls:
+ *   Select Stop 6 -> Skip Stop 6 -> Apply Skip -> Completion (with calculated time).
  * - Never simulates a skip or marks the demo complete if live routing fails.
- * - Reversing the skip via Undo returns cleanly to prompt_skip (stays in demo mode).
+ * - Reversing the skip via Undo returns cleanly to the start prompt (stays in demo mode).
  */
 export function deriveSamplePromptState(params: {
   isSampleActive: boolean;
@@ -191,6 +241,8 @@ export function deriveSamplePromptState(params: {
   activeDispatchEdit: ActiveDispatchEdit | null;
   addedBreak: BreakInsertionSelection | null;
   sampleSafewayPlaceId: string | null;
+  selectedStopIndex?: number | null;
+  selectedStopMode?: StopActionMode;
   hasSkipRoutingError: boolean;
   budgetFallbackApplied: boolean;
 }): SamplePromptState | null {
@@ -200,6 +252,8 @@ export function deriveSamplePromptState(params: {
     activeDispatchEdit,
     addedBreak,
     sampleSafewayPlaceId,
+    selectedStopIndex = null,
+    selectedStopMode = "overview",
     hasSkipRoutingError,
     budgetFallbackApplied,
   } = params;
@@ -213,7 +267,7 @@ export function deriveSamplePromptState(params: {
     return {
       phase: "routing_failed",
       message:
-        "Live routing failed, so your demo route wasn’t changed. Retry Skip, replay, or return to the planner.",
+        "Live routing failed, so your demo route wasn’t changed. Retry Skip in the Stop 6 popup, replay, or return to the planner.",
       fallbackSlackMin: SAMPLE_SCENARIO_CONFIG.fallbackSlackMin,
     };
   }
@@ -233,7 +287,7 @@ export function deriveSamplePromptState(params: {
   ) {
     return {
       phase: "skip_fits",
-      message: DEMO_COMPLETE_COPY,
+      message: formatDemoCompleteCopy(addedBreak.timeLeftSec),
     };
   }
 
@@ -246,9 +300,25 @@ export function deriveSamplePromptState(params: {
     };
   }
 
+  // One hint at a time as the reviewer uses the real Stop 6 pin popup
+  if (selectedStopIndex === SAMPLE_SCENARIO_CONFIG.skipStopIndex) {
+    if (selectedStopMode === "skip") {
+      return {
+        phase: "prompt_apply_skip",
+        message: DEMO_APPLY_SKIP_COPY,
+      };
+    }
+    return {
+      phase: "prompt_skip_in_popup",
+      message: DEMO_SELECT_SKIP_IN_POPUP_COPY,
+    };
+  }
+
   return {
-    phase: "prompt_skip",
-    message: DEMO_START_HINT_COPY,
+    phase: "prompt_select_stop",
+    message: formatDemoStartHint(
+      isSameSafewayBreak ? addedBreak.timeLeftSec : null
+    ),
   };
 }
 
