@@ -1,12 +1,17 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import maplibregl from "maplibre-gl";
 import {
   AlertTriangle,
+  ArrowRightLeft,
   CheckCircle2,
   Compass,
+  Lock,
   Plus,
+  RotateCcw,
+  SkipForward,
   Trash2,
   X,
 } from "lucide-react";
@@ -26,6 +31,11 @@ import type {
   ProposedReplacementPreview,
   ProposedSkipPreview,
 } from "@/lib/workspaceUi";
+import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
+import {
+  getStopActionEligibility,
+  resolveStopKeyboardAction,
+} from "@/lib/stopSelection";
 
 const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
@@ -84,7 +94,12 @@ interface RouteMapProps {
   proposedSkip?: ProposedSkipPreview | null;
   minStopMin: number;
   selectedStopIndex?: number | null;
+  activeDispatchEdit?: ActiveDispatchEdit | null;
   onSelectDeliveryStop?: (stopIndex: number) => void;
+  onCloseStopPopup?: (restoreFocus?: boolean) => void;
+  onStartSkipFromStopPopup?: (stopIndex: number) => void;
+  onStartReplaceFromStopPopup?: (stopIndex: number) => void;
+  onUndoDispatchEdit?: () => void;
   selectedCandidateId: string | null;
   onSelectCandidateFromMap: (candidateId: string) => void;
   onAddPreviewBreak: () => void;
@@ -108,7 +123,12 @@ export function RouteMap({
   proposedSkip,
   minStopMin,
   selectedStopIndex = null,
+  activeDispatchEdit = null,
   onSelectDeliveryStop,
+  onCloseStopPopup,
+  onStartSkipFromStopPopup,
+  onStartReplaceFromStopPopup,
+  onUndoDispatchEdit,
   selectedCandidateId,
   onSelectCandidateFromMap,
   onAddPreviewBreak,
@@ -120,6 +140,10 @@ export function RouteMap({
   const stopMarkersRef = useRef<maplibregl.Marker[]>([]);
   const breakMarkerRef = useRef<maplibregl.Marker | null>(null);
   const proposedMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const stopActionPopupRef = useRef<maplibregl.Popup | null>(null);
+  const [stopPopupHost, setStopPopupHost] = useState<HTMLDivElement | null>(
+    null
+  );
   const fallbackAppliedRef = useRef(false);
   const [mapReady, setMapReady] = useState(false);
 
@@ -127,6 +151,10 @@ export function RouteMap({
   onSelectCandidateRef.current = onSelectCandidateFromMap;
   const onSelectDeliveryStopRef = useRef(onSelectDeliveryStop);
   onSelectDeliveryStopRef.current = onSelectDeliveryStop;
+  const onCloseStopPopupRef = useRef(onCloseStopPopup);
+  onCloseStopPopupRef.current = onCloseStopPopup;
+  const selectedStopIndexRef = useRef<number | null>(selectedStopIndex);
+  selectedStopIndexRef.current = selectedStopIndex;
 
   const fitRouteBounds = () => {
     const map = mapRef.current;
@@ -404,10 +432,22 @@ export function RouteMap({
       }
     });
 
+    // Clicking empty map area closes any open persistent delivery-stop popup
+    map.on("click", (e) => {
+      if (selectedStopIndexRef.current === null) return;
+      const hitCandidate = map.getLayer("candidate-circles")
+        ? map.queryRenderedFeatures(e.point, { layers: ["candidate-circles"] })
+        : [];
+      if (hitCandidate.length > 0) return;
+      onCloseStopPopupRef.current?.(false);
+    });
+
     mapRef.current = map;
 
     return () => {
       popup.remove();
+      stopActionPopupRef.current?.remove();
+      stopActionPopupRef.current = null;
       stopMarkersRef.current.forEach((m) => m.remove());
       stopMarkersRef.current = [];
       breakMarkerRef.current?.remove();
@@ -587,6 +627,8 @@ export function RouteMap({
         .addTo(map);
 
       el.addEventListener("mouseenter", () => {
+        // Keep hover text-only and do not conflict with an open persistent popup on the same pin
+        if (selectedStopIndexRef.current === idx) return;
         tooltip.setLngLat(stop.coordinates).addTo(map);
       });
       el.addEventListener("mouseleave", () => {
@@ -614,6 +656,76 @@ export function RouteMap({
     proposedSkip,
     mapReady,
   ]);
+
+  // Persistent, Clickable Action Popup Anchored to the Selected Delivery Pin
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || selectedStopIndex === null) {
+      stopActionPopupRef.current?.remove();
+      stopActionPopupRef.current = null;
+      setStopPopupHost(null);
+      return;
+    }
+
+    const stop = stops[selectedStopIndex];
+    if (!stop) {
+      stopActionPopupRef.current?.remove();
+      stopActionPopupRef.current = null;
+      setStopPopupHost(null);
+      return;
+    }
+
+    // Gently pan the pin into view if it is off-screen or too close to the map edge for the popup
+    const canvas = map.getCanvas();
+    const viewW = canvas.clientWidth;
+    const viewH = canvas.clientHeight;
+    const projected = map.project(stop.coordinates);
+    const needsPan =
+      projected.x < 160 ||
+      projected.x > viewW - 160 ||
+      projected.y < 185 ||
+      projected.y > viewH - 135;
+
+    if (needsPan) {
+      map.easeTo({
+        center: stop.coordinates,
+        duration: 320,
+      });
+    }
+
+    const host = document.createElement("div");
+    const actionPopup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      maxWidth: "280px",
+      offset: 18,
+      className: "stop-action-map-popup",
+    })
+      .setLngLat(stop.coordinates)
+      .setDOMContent(host)
+      .addTo(map);
+
+    stopActionPopupRef.current?.remove();
+    stopActionPopupRef.current = actionPopup;
+    setStopPopupHost(host);
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (resolveStopKeyboardAction(event.key, "card") === "close") {
+        event.preventDefault();
+        onCloseStopPopupRef.current?.(true);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      actionPopup.remove();
+      if (stopActionPopupRef.current === actionPopup) {
+        stopActionPopupRef.current = null;
+      }
+      setStopPopupHost(null);
+    };
+  }, [selectedStopIndex, stops, mapReady]);
 
   // Pre-Apply Skip Preview Auto-Fit (ZERO route changes, ZERO OSRM calls)
   useEffect(() => {
@@ -1197,6 +1309,183 @@ export function RouteMap({
           </div>
         </div>
       </aside>
+
+      {/* Persistent, Clickable Action Popup Portal Anchored to the Selected Delivery Pin */}
+      {stopPopupHost &&
+        selectedStopIndex !== null &&
+        (() => {
+          const eligibility = getStopActionEligibility({
+            stops,
+            stopIndex: selectedStopIndex,
+            activeDispatchEdit,
+          });
+          if (!eligibility) return null;
+
+          const {
+            stop,
+            status,
+            canSkip,
+            canReplace,
+            canUndoSkip,
+            canRevertReplace,
+            ineligibleReason,
+          } = eligibility;
+
+          const badgeCls =
+            status === "start"
+              ? "bg-slate-800 text-white"
+              : status === "skipped"
+                ? "bg-slate-300 text-slate-700 line-through"
+                : status === "replaced"
+                  ? "bg-indigo-600 text-white"
+                  : "bg-blue-600 text-white";
+
+          return createPortal(
+            <div
+              role="dialog"
+              aria-label={`Stop ${stop.code} actions: ${stop.name}`}
+              data-testid="stop-pin-popup"
+              data-stop-index={selectedStopIndex}
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              className="w-[244px] text-left text-slate-900 space-y-2"
+            >
+              {/* Stop Header */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2 min-w-0">
+                  <span
+                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${badgeCls}`}
+                  >
+                    {stop.code}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <span className="text-xs font-bold text-slate-900 leading-tight">
+                        {stop.name}
+                      </span>
+                      {status === "skipped" && (
+                        <span className="rounded bg-slate-200 px-1 py-0.2 text-[9px] font-bold uppercase text-slate-700">
+                          Skipped
+                        </span>
+                      )}
+                      {status === "replaced" && (
+                        <span className="rounded bg-indigo-100 px-1 py-0.2 text-[9px] font-bold uppercase text-indigo-800">
+                          Replaced
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[10px] text-slate-500 leading-snug">
+                      {stop.address}
+                    </p>
+                    {status === "replaced" &&
+                      activeDispatchEdit?.kind === "replace" && (
+                        <p className="mt-0.5 text-[10px] font-medium text-indigo-700">
+                          Original: {activeDispatchEdit.originalStop.shortName}
+                        </p>
+                      )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onCloseStopPopup?.(true)}
+                  aria-label="Close stop popup"
+                  className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Ineligible explanation (Start / Final / Short route) */}
+              {ineligibleReason && (
+                <p
+                  data-testid="stop-popup-ineligible"
+                  className="flex items-start gap-1.5 rounded bg-slate-50 border border-slate-200 px-2 py-1.5 text-[11px] leading-snug text-slate-600"
+                >
+                  <Lock
+                    className="mt-0.5 h-3 w-3 shrink-0 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <span>{ineligibleReason}</span>
+                </p>
+              )}
+
+              {/* Already-skipped Undo action */}
+              {canUndoSkip && activeDispatchEdit?.kind === "skip" && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] text-slate-600 leading-snug">
+                    Bridged Stop {activeDispatchEdit.prevStop.code} → Stop{" "}
+                    {activeDispatchEdit.nextStop.code} live.
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="stop-popup-undo"
+                    onClick={() => {
+                      onUndoDispatchEdit?.();
+                      onCloseStopPopup?.(false);
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    Undo Skip (0 OSRM calls)
+                  </button>
+                </div>
+              )}
+
+              {/* Already-replaced Revert action */}
+              {canRevertReplace && activeDispatchEdit?.kind === "replace" && (
+                <button
+                  type="button"
+                  data-testid="stop-popup-revert"
+                  onClick={() => {
+                    onUndoDispatchEdit?.();
+                    onCloseStopPopup?.(false);
+                  }}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-900 hover:bg-indigo-100"
+                >
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  Revert to {activeDispatchEdit.originalStop.shortName}
+                </button>
+              )}
+
+              {/* Explicit Stop-Numbered Actions: Skip Stop N / Replace Stop N */}
+              {(canSkip || canReplace) && (
+                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                  <button
+                    type="button"
+                    data-testid="stop-popup-skip"
+                    disabled={!canSkip}
+                    onClick={() =>
+                      onStartSkipFromStopPopup?.(selectedStopIndex)
+                    }
+                    className="inline-flex items-center justify-center gap-1 rounded-md border border-indigo-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-indigo-900 hover:bg-indigo-50 disabled:opacity-40"
+                  >
+                    <SkipForward
+                      className="h-3 w-3 shrink-0 text-indigo-600"
+                      aria-hidden="true"
+                    />
+                    Skip Stop {stop.code}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="stop-popup-replace"
+                    disabled={!canReplace}
+                    onClick={() =>
+                      onStartReplaceFromStopPopup?.(selectedStopIndex)
+                    }
+                    className="inline-flex items-center justify-center gap-1 rounded-md border border-indigo-300 bg-white px-2 py-1.5 text-[11px] font-semibold text-indigo-900 hover:bg-indigo-50 disabled:opacity-40"
+                  >
+                    <ArrowRightLeft
+                      className="h-3 w-3 shrink-0 text-indigo-600"
+                      aria-hidden="true"
+                    />
+                    Replace Stop {stop.code}
+                  </button>
+                </div>
+              )}
+            </div>,
+            stopPopupHost
+          );
+        })()}
     </div>
   );
 }

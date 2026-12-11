@@ -56,6 +56,15 @@
   font-family: var(--font-sans) !important;
 }
 
+.stop-action-map-popup {
+  z-index: 20 !important;
+}
+
+.stop-action-map-popup .maplibregl-popup-content {
+  padding: 0.625rem 0.75rem !important;
+  border-color: #c7d2fe !important;
+}
+
 .maplibregl-ctrl-attrib {
   font-size: 10px !important;
   background: rgba(255, 255, 255, 0.85) !important;

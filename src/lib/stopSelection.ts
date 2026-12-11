@@ -55,6 +55,26 @@ export function closeSelectedStop(): StopSelectionState {
 }
 
 /**
+ * Transitions directly from the persistent map-pin popup into the corresponding
+ * confirmation panel ("skip" or "replace") for that exact stop, closing the
+ * overview popup so it does not obscure the pre-Apply map preview.
+ */
+export function startActionFromStopPopup(
+  stopIndex: number,
+  action: "skip" | "replace"
+): {
+  stopSelection: StopSelectionState;
+  activeDispatchPanel: "skip" | "replace";
+  targetStopIndex: number;
+} {
+  return {
+    stopSelection: INITIAL_STOP_SELECTION,
+    activeDispatchPanel: action,
+    targetStopIndex: stopIndex,
+  };
+}
+
+/**
  * Keyboard helper for itinerary stop rows and Stop Action Card dismissal.
  */
 export function resolveStopKeyboardAction(

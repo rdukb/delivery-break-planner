@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadAllRouteCaches } from "@/lib/routeCache";
 import {
@@ -5,6 +7,7 @@ import {
   closeSelectedStop,
   getStopActionEligibility,
   resolveStopKeyboardAction,
+  startActionFromStopPopup,
   toggleSelectedStop,
 } from "@/lib/stopSelection";
 import {
@@ -195,6 +198,39 @@ describe("Unified delivery stop selection & eligibility", () => {
     });
     expect(replacePreview?.targetStop.code).toBe("5");
     expect(replacePreview?.landmark.name).toBe("John D. Morgan Park");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("starts Skip or Replace directly from the persistent map-pin popup and has no duplicate sidebar action card", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    // Duplicate sidebar StopActionCard component must be removed
+    const removedCardPath = path.resolve(
+      process.cwd(),
+      "src/components/StopActionCard.tsx"
+    );
+    expect(fs.existsSync(removedCardPath)).toBe(false);
+
+    // Selecting Stop 1 (Lynhaven) opens the persistent map-pin popup
+    const opened = toggleSelectedStop(INITIAL_STOP_SELECTION, 1, 5);
+    expect(opened).toEqual({ selectedStopIndex: 1, mode: "overview" });
+
+    // Starting "Skip Stop 1" from popup transitions straight to skip confirmation for Stop 1
+    const skipStart = startActionFromStopPopup(1, "skip");
+    expect(skipStart).toEqual({
+      stopSelection: INITIAL_STOP_SELECTION,
+      activeDispatchPanel: "skip",
+      targetStopIndex: 1,
+    });
+
+    // Starting "Replace Stop 1" from popup transitions straight to replace landmark panel for Stop 1
+    const replaceStart = startActionFromStopPopup(1, "replace");
+    expect(replaceStart).toEqual({
+      stopSelection: INITIAL_STOP_SELECTION,
+      activeDispatchPanel: "replace",
+      targetStopIndex: 1,
+    });
+
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

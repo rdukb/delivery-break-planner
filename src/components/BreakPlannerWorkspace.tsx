@@ -46,8 +46,8 @@ import {
 import {
   INITIAL_STOP_SELECTION,
   closeSelectedStop,
+  startActionFromStopPopup,
   toggleSelectedStop,
-  type StopActionMode,
   type StopSelectionState,
 } from "@/lib/stopSelection";
 import {
@@ -55,7 +55,8 @@ import {
   type ImportedRouteBannerState,
 } from "@/components/HeaderBar";
 import { ItineraryStrip } from "@/components/ItineraryStrip";
-import { StopActionCard } from "@/components/StopActionCard";
+import { ReplaceDeliveryPanel } from "@/components/ReplaceDeliveryPanel";
+import { SkipDeliveryPanel } from "@/components/SkipDeliveryPanel";
 import { CandidateCard } from "@/components/CandidateCard";
 import { CandidateInspector } from "@/components/CandidateInspector";
 import { RouteMap } from "@/components/RouteMap";
@@ -228,16 +229,14 @@ export function BreakPlannerWorkspace({
   const proposedReplacement = useMemo(
     () =>
       deriveProposedReplacementPreview({
-        isReplacePanelOpen:
-          stopSelection.selectedStopIndex !== null &&
-          stopSelection.mode === "replace",
+        isReplacePanelOpen: activeDispatchPanel === "replace",
         activeReplacement: activeDispatchEdit,
         stops: activeCache.stops,
-        selectedStopIndex: stopSelection.selectedStopIndex ?? replaceStopIndex,
+        selectedStopIndex: replaceStopIndex,
         selectedLandmarkId,
       }),
     [
-      stopSelection,
+      activeDispatchPanel,
       activeDispatchEdit,
       activeCache.stops,
       replaceStopIndex,
@@ -248,14 +247,12 @@ export function BreakPlannerWorkspace({
   const proposedSkip = useMemo(
     () =>
       deriveProposedSkipPreview({
-        isSkipPanelOpen:
-          stopSelection.selectedStopIndex !== null &&
-          stopSelection.mode === "skip",
+        isSkipPanelOpen: activeDispatchPanel === "skip",
         activeDispatchEdit,
         stops: activeCache.stops,
-        selectedStopIndex: stopSelection.selectedStopIndex ?? skipStopIndex,
+        selectedStopIndex: skipStopIndex,
       }),
-    [stopSelection, activeDispatchEdit, activeCache.stops, skipStopIndex]
+    [activeDispatchPanel, activeDispatchEdit, activeCache.stops, skipStopIndex]
   );
 
   const resetRouteInteractionState = (nextPresetId: PresetId) => {
@@ -578,42 +575,18 @@ export function BreakPlannerWorkspace({
   const handleSelectDeliveryStop = useCallback(
     (stopIndex: number) => {
       setDispatchEditError(null);
-      setStopSelection((prev) => {
-        const next = toggleSelectedStop(
-          prev,
-          stopIndex,
-          effectiveRoute.stops.length
-        );
-        if (next.selectedStopIndex !== null) {
-          setReplaceStopIndex(next.selectedStopIndex);
-          setSkipStopIndex(next.selectedStopIndex);
-        }
-        return next;
-      });
+      setActiveDispatchPanel("none");
+      setStopSelection((prev) =>
+        toggleSelectedStop(prev, stopIndex, effectiveRoute.stops.length)
+      );
     },
     [effectiveRoute.stops.length]
   );
 
-  const handleStopActionModeChange = useCallback((nextMode: StopActionMode) => {
-    setDispatchEditError(null);
-    setStopSelection((prev) =>
-      prev.selectedStopIndex === null ? prev : { ...prev, mode: nextMode }
-    );
-    setActiveDispatchPanel(
-      nextMode === "skip"
-        ? "skip"
-        : nextMode === "replace"
-          ? "replace"
-          : "none"
-    );
-  }, []);
-
-  const handleCloseStopActionCard = useCallback(
+  const handleCloseStopPopup = useCallback(
     (restoreFocus = false) => {
       const idxToFocus = stopSelection.selectedStopIndex;
       setStopSelection(closeSelectedStop());
-      setActiveDispatchPanel("none");
-      setDispatchEditError(null);
       if (restoreFocus && idxToFocus !== null) {
         const btn = stopRowButtonRefs.current[idxToFocus];
         if (btn) {
@@ -623,6 +596,22 @@ export function BreakPlannerWorkspace({
     },
     [stopSelection.selectedStopIndex]
   );
+
+  const handleStartSkipFromStopPopup = useCallback((stopIndex: number) => {
+    setDispatchEditError(null);
+    const next = startActionFromStopPopup(stopIndex, "skip");
+    setStopSelection(next.stopSelection);
+    setSkipStopIndex(next.targetStopIndex);
+    setActiveDispatchPanel(next.activeDispatchPanel);
+  }, []);
+
+  const handleStartReplaceFromStopPopup = useCallback((stopIndex: number) => {
+    setDispatchEditError(null);
+    const next = startActionFromStopPopup(stopIndex, "replace");
+    setStopSelection(next.stopSelection);
+    setReplaceStopIndex(next.targetStopIndex);
+    setActiveDispatchPanel(next.activeDispatchPanel);
+  }, []);
 
   const handleApplyReplacement = async () => {
     setIsApplyingDispatchEdit(true);
@@ -1141,14 +1130,15 @@ export function BreakPlannerWorkspace({
             onApplySampleBudgetFallback={handleApplySampleBudgetFallback}
           />
 
-          {/* Unified Delivery Stop Action Card (opened identically from numbered map pin or itinerary row) */}
-          {stopSelection.selectedStopIndex !== null && (
-            <StopActionCard
-              baseStops={activeCache.stops}
-              effectiveStops={effectiveRoute.stops}
-              selectedStopIndex={stopSelection.selectedStopIndex}
-              mode={stopSelection.mode}
-              onModeChange={handleStopActionModeChange}
+          {/* Confirmation & Replacement Landmark Panels (triggered from the persistent map-pin popup) */}
+          {activeDispatchPanel === "replace" && (
+            <ReplaceDeliveryPanel
+              stops={activeCache.stops}
+              selectedStopIndex={replaceStopIndex}
+              onSelectStopIndex={(idx) => {
+                setReplaceStopIndex(idx);
+                setDispatchEditError(null);
+              }}
               selectedLandmarkId={selectedLandmarkId}
               onSelectLandmarkId={(id) => {
                 setSelectedLandmarkId(id);
@@ -1156,14 +1146,37 @@ export function BreakPlannerWorkspace({
               }}
               activeBreakLegIndex={addedBreak?.legIndex ?? null}
               activeBreakName={addedBreak?.placeName ?? null}
-              activeDispatchEdit={activeDispatchEdit}
               currentEditSummary={formatCurrentEditSummary(activeDispatchEdit)}
               isLoading={isApplyingDispatchEdit}
               error={dispatchEditError}
-              onApplySkip={handleApplySkip}
-              onApplyReplace={handleApplyReplacement}
-              onUndoDispatchEdit={handleUndoDispatchEdit}
-              onClose={handleCloseStopActionCard}
+              onApply={handleApplyReplacement}
+              onRetry={handleApplyReplacement}
+              onClose={() => {
+                setActiveDispatchPanel("none");
+                setDispatchEditError(null);
+              }}
+            />
+          )}
+
+          {activeDispatchPanel === "skip" && (
+            <SkipDeliveryPanel
+              stops={activeCache.stops}
+              selectedStopIndex={skipStopIndex}
+              onSelectStopIndex={(idx) => {
+                setSkipStopIndex(idx);
+                setDispatchEditError(null);
+              }}
+              activeBreakLegIndex={addedBreak?.legIndex ?? null}
+              activeBreakName={addedBreak?.placeName ?? null}
+              currentEditSummary={formatCurrentEditSummary(activeDispatchEdit)}
+              isLoading={isApplyingDispatchEdit}
+              error={dispatchEditError}
+              onApply={handleApplySkip}
+              onRetry={handleApplySkip}
+              onClose={() => {
+                setActiveDispatchPanel("none");
+                setDispatchEditError(null);
+              }}
             />
           )}
 
@@ -1453,7 +1466,12 @@ export function BreakPlannerWorkspace({
           proposedSkip={proposedSkip}
           minStopMin={minStopMin}
           selectedStopIndex={stopSelection.selectedStopIndex}
+          activeDispatchEdit={activeDispatchEdit}
           onSelectDeliveryStop={handleSelectDeliveryStop}
+          onCloseStopPopup={handleCloseStopPopup}
+          onStartSkipFromStopPopup={handleStartSkipFromStopPopup}
+          onStartReplaceFromStopPopup={handleStartReplaceFromStopPopup}
+          onUndoDispatchEdit={handleUndoDispatchEdit}
           selectedCandidateId={previewCandidate?.place.id ?? null}
           onSelectCandidateFromMap={handleSelectCandidateFromMap}
           onAddPreviewBreak={() => {
