@@ -45,6 +45,7 @@ import {
 } from "@/lib/workspaceUi";
 import {
   INITIAL_STOP_SELECTION,
+  cancelSkipInStopPopup,
   closeSelectedStop,
   startActionFromStopPopup,
   toggleSelectedStop,
@@ -56,10 +57,12 @@ import {
 } from "@/components/HeaderBar";
 import { ItineraryStrip } from "@/components/ItineraryStrip";
 import { ReplaceDeliveryPanel } from "@/components/ReplaceDeliveryPanel";
-import { SkipDeliveryPanel } from "@/components/SkipDeliveryPanel";
 import { CandidateCard } from "@/components/CandidateCard";
 import { CandidateInspector } from "@/components/CandidateInspector";
-import { RouteMap } from "@/components/RouteMap";
+import {
+  RouteMap,
+  type StopPopupSkipConfirmState,
+} from "@/components/RouteMap";
 
 const NEED_OPTIONS: readonly BreakNeed[] = [
   "all",
@@ -117,7 +120,7 @@ export function BreakPlannerWorkspace({
   const [activeDispatchEdit, setActiveDispatchEdit] =
     useState<ActiveDispatchEdit | null>(null);
   const [activeDispatchPanel, setActiveDispatchPanel] = useState<
-    "none" | "replace" | "skip"
+    "none" | "replace"
   >("none");
   // Single shared stop-selection state (opened identically from numbered map pin or itinerary row)
   const [stopSelection, setStopSelection] = useState<StopSelectionState>(
@@ -143,11 +146,15 @@ export function BreakPlannerWorkspace({
   const [preEditBreakTimeLeftSec, setPreEditBreakTimeLeftSec] = useState<
     number | null
   >(null);
-  // Remember original addedBreak legIndex if Skip re-anchored it from legK+1 to bridged legK,
-  // so 0-network Undo restores the exact original break leg cleanly!
+  // Remember original added/preview targets if Skip re-anchors them from legK+1 to bridged legK,
+  // so 0-network Undo restores the exact original break & preview legs cleanly.
   const [preEditAddedTarget, setPreEditAddedTarget] = useState<{
     placeId: string;
     legIndex: LegIndex;
+  } | null>(null);
+  const [preEditPreviewTarget, setPreEditPreviewTarget] = useState<{
+    placeId: string;
+    overrideLegIndex: LegIndex | null;
   } | null>(null);
 
   // Viewport-locked layout toggles:
@@ -247,12 +254,18 @@ export function BreakPlannerWorkspace({
   const proposedSkip = useMemo(
     () =>
       deriveProposedSkipPreview({
-        isSkipPanelOpen: activeDispatchPanel === "skip",
+        isSkipPanelOpen:
+          stopSelection.selectedStopIndex !== null &&
+          stopSelection.mode === "skip",
         activeDispatchEdit,
         stops: activeCache.stops,
-        selectedStopIndex: skipStopIndex,
+        selectedStopIndex:
+          stopSelection.selectedStopIndex !== null &&
+          stopSelection.mode === "skip"
+            ? stopSelection.selectedStopIndex
+            : skipStopIndex,
       }),
-    [activeDispatchPanel, activeDispatchEdit, activeCache.stops, skipStopIndex]
+    [stopSelection, activeDispatchEdit, activeCache.stops, skipStopIndex]
   );
 
   const resetRouteInteractionState = (nextPresetId: PresetId) => {
@@ -269,6 +282,7 @@ export function BreakPlannerWorkspace({
     setDispatchEditError(null);
     setPreEditBreakTimeLeftSec(null);
     setPreEditAddedTarget(null);
+    setPreEditPreviewTarget(null);
     setCandidateCheckError(null);
     setIsSampleActive(false);
     setIsSampleDismissed(false);
@@ -585,8 +599,10 @@ export function BreakPlannerWorkspace({
 
   const handleCloseStopPopup = useCallback(
     (restoreFocus = false) => {
+      if (isApplyingDispatchEdit) return;
       const idxToFocus = stopSelection.selectedStopIndex;
       setStopSelection(closeSelectedStop());
+      setDispatchEditError(null);
       if (restoreFocus && idxToFocus !== null) {
         const btn = stopRowButtonRefs.current[idxToFocus];
         if (btn) {
@@ -594,7 +610,7 @@ export function BreakPlannerWorkspace({
         }
       }
     },
-    [stopSelection.selectedStopIndex]
+    [stopSelection.selectedStopIndex, isApplyingDispatchEdit]
   );
 
   const handleStartSkipFromStopPopup = useCallback((stopIndex: number) => {
@@ -604,6 +620,12 @@ export function BreakPlannerWorkspace({
     setSkipStopIndex(next.targetStopIndex);
     setActiveDispatchPanel(next.activeDispatchPanel);
   }, []);
+
+  const handleCancelSkipInStopPopup = useCallback(() => {
+    if (isApplyingDispatchEdit) return;
+    setDispatchEditError(null);
+    setStopSelection((prev) => cancelSkipInStopPopup(prev));
+  }, [isApplyingDispatchEdit]);
 
   const handleStartReplaceFromStopPopup = useCallback((stopIndex: number) => {
     setDispatchEditError(null);
@@ -705,13 +727,15 @@ export function BreakPlannerWorkspace({
     }
   };
 
-  const handleApplySkip = async () => {
+  const handleApplySkip = async (stopIndexOverride?: number) => {
+    const targetStopIndex =
+      typeof stopIndexOverride === "number" ? stopIndexOverride : skipStopIndex;
     setIsApplyingDispatchEdit(true);
     setDispatchEditError(null);
     setCandidateCheckError(null);
 
     const currentBreakSecBefore = addedBreak?.timeLeftSec ?? null;
-    // Resolve break against baseline leg when switching from an existing skip that re-anchored it
+    // Resolve breaks against baseline leg when switching from an existing skip that re-anchored them
     const baselineAddedTarget =
       activeDispatchEdit?.kind === "skip" &&
       preEditAddedTarget &&
@@ -719,10 +743,17 @@ export function BreakPlannerWorkspace({
       addedTarget.placeId === preEditAddedTarget.placeId
         ? preEditAddedTarget
         : addedTarget;
+    const baselinePreviewTarget =
+      activeDispatchEdit?.kind === "skip" &&
+      preEditPreviewTarget &&
+      previewTarget &&
+      previewTarget.placeId === preEditPreviewTarget.placeId
+        ? preEditPreviewTarget
+        : previewTarget;
 
     const affectedBreaks: Array<{ placeId: string; legIndex: number }> = [];
-    const legK = skipStopIndex;
-    const legKPlus1 = skipStopIndex + 1;
+    const legK = targetStopIndex;
+    const legKPlus1 = targetStopIndex + 1;
     if (
       baselineAddedTarget &&
       (baselineAddedTarget.legIndex === legK ||
@@ -733,13 +764,16 @@ export function BreakPlannerWorkspace({
         legIndex: baselineAddedTarget.legIndex,
       });
     }
+    const previewLegForCheck =
+      baselinePreviewTarget?.overrideLegIndex ?? previewBreak?.legIndex ?? null;
     if (
       previewBreak &&
-      (previewBreak.legIndex === legK || previewBreak.legIndex === legKPlus1)
+      previewLegForCheck !== null &&
+      (previewLegForCheck === legK || previewLegForCheck === legKPlus1)
     ) {
       affectedBreaks.push({
         placeId: previewBreak.placeId,
-        legIndex: previewBreak.legIndex,
+        legIndex: previewLegForCheck,
       });
     }
 
@@ -751,7 +785,7 @@ export function BreakPlannerWorkspace({
         body: JSON.stringify({
           action: "skip_delivery",
           presetId: activePresetId,
-          stopIndex: skipStopIndex,
+          stopIndex: targetStopIndex,
           affectedBreaks,
         }),
       });
@@ -774,6 +808,7 @@ export function BreakPlannerWorkspace({
       const skipResult = data.skip;
       setPreEditBreakTimeLeftSec(currentBreakSecBefore);
       setPreEditAddedTarget(baselineAddedTarget);
+      setPreEditPreviewTarget(baselinePreviewTarget);
 
       // Anchor active break cleanly onto bridgedLegIndex if it sat on removed legK+1,
       // or restore its baseline leg if switching from a previous skip.
@@ -787,11 +822,15 @@ export function BreakPlannerWorkspace({
           setAddedTarget(baselineAddedTarget);
         }
       }
-      if (previewTarget && previewTarget.overrideLegIndex === legKPlus1) {
-        setPreviewTarget({
-          placeId: previewTarget.placeId,
-          overrideLegIndex: skipResult.bridgedLegIndex,
-        });
+      if (baselinePreviewTarget) {
+        if (baselinePreviewTarget.overrideLegIndex === legKPlus1) {
+          setPreviewTarget({
+            placeId: baselinePreviewTarget.placeId,
+            overrideLegIndex: skipResult.bridgedLegIndex,
+          });
+        } else if (baselinePreviewTarget !== previewTarget) {
+          setPreviewTarget(baselinePreviewTarget);
+        }
       }
       if (legFilter === legKPlus1) {
         setLegFilter(skipResult.bridgedLegIndex);
@@ -826,7 +865,7 @@ export function BreakPlannerWorkspace({
       ? `Stop ${activeDispatchEdit.skippedStop.code} (${activeDispatchEdit.skippedStop.shortName})`
       : activeDispatchEdit.originalStop.shortName;
 
-    // If Skip re-anchored an existing break from legK+1 -> legK, restore its original leg on Undo
+    // If Skip re-anchored an existing break or preview from legK+1 -> legK, restore its original leg on Undo
     if (
       isSkip &&
       preEditAddedTarget &&
@@ -835,10 +874,19 @@ export function BreakPlannerWorkspace({
     ) {
       setAddedTarget(preEditAddedTarget);
     }
+    if (
+      isSkip &&
+      preEditPreviewTarget &&
+      previewTarget &&
+      previewTarget.placeId === preEditPreviewTarget.placeId
+    ) {
+      setPreviewTarget(preEditPreviewTarget);
+    }
 
     setActiveDispatchEdit(null);
     setPreEditBreakTimeLeftSec(null);
     setPreEditAddedTarget(null);
+    setPreEditPreviewTarget(null);
     setIsBreakdownExpanded(getDefaultBreakdownExpanded());
     setDispatchEditError(null);
     setCandidateCheckError(null);
@@ -929,6 +977,7 @@ export function BreakPlannerWorkspace({
   };
 
   const handlePreviewCandidate = (candidate: EvaluatedCandidate) => {
+    setPreEditPreviewTarget(null);
     setPreviewTarget({
       placeId: candidate.place.id,
       overrideLegIndex: null,
@@ -984,7 +1033,7 @@ export function BreakPlannerWorkspace({
         addedBreak,
         sampleSafewayPlaceId,
         hasSkipRoutingError:
-          activeDispatchPanel === "skip" && Boolean(dispatchEditError),
+          stopSelection.mode === "skip" && Boolean(dispatchEditError),
         budgetFallbackApplied: sampleBudgetFallbackApplied,
       }),
     [
@@ -993,11 +1042,69 @@ export function BreakPlannerWorkspace({
       activeDispatchEdit,
       addedBreak,
       sampleSafewayPlaceId,
-      activeDispatchPanel,
+      stopSelection.mode,
       dispatchEditError,
       sampleBudgetFallbackApplied,
     ]
   );
+
+  // Compact in-popup Skip confirmation state (anchored directly on the selected map pin)
+  const skipConfirmState = useMemo<StopPopupSkipConfirmState | null>(() => {
+    if (
+      stopSelection.selectedStopIndex === null ||
+      stopSelection.mode !== "skip"
+    ) {
+      return null;
+    }
+    const idx = stopSelection.selectedStopIndex;
+    const prevStop = activeCache.stops[idx - 1];
+    const nextStop = activeCache.stops[idx + 1];
+    if (!prevStop || !nextStop) return null;
+
+    const legK = idx;
+    const legKPlus1 = idx + 1;
+    const affectedPlaceIds = new Set<string>();
+    let affectedBreakName: string | null = null;
+
+    if (
+      addedBreak &&
+      (addedBreak.legIndex === legK || addedBreak.legIndex === legKPlus1)
+    ) {
+      affectedPlaceIds.add(addedBreak.placeId);
+      affectedBreakName = addedBreak.placeName;
+    }
+    if (
+      previewBreak &&
+      (previewBreak.legIndex === legK || previewBreak.legIndex === legKPlus1)
+    ) {
+      affectedPlaceIds.add(previewBreak.placeId);
+      if (!affectedBreakName) {
+        affectedBreakName = previewBreak.placeName;
+      }
+    }
+
+    return {
+      prevStopCode: prevStop.code,
+      nextStopCode: nextStop.code,
+      prevShortName: prevStop.shortName,
+      nextShortName: nextStop.shortName,
+      liveCallCount: 1 + affectedPlaceIds.size,
+      affectedBreakName,
+      activeBreakName: addedBreak?.placeName ?? null,
+      activeBreakLegIndex: addedBreak?.legIndex ?? null,
+      currentEditSummary: formatCurrentEditSummary(activeDispatchEdit),
+      isLoading: isApplyingDispatchEdit,
+      error: dispatchEditError,
+    };
+  }, [
+    stopSelection,
+    activeCache.stops,
+    addedBreak,
+    previewBreak,
+    activeDispatchEdit,
+    isApplyingDispatchEdit,
+    dispatchEditError,
+  ]);
 
   const activeDeliveryStopCount = effectiveRoute.stops.filter(
     (s) =>
@@ -1130,7 +1237,7 @@ export function BreakPlannerWorkspace({
             onApplySampleBudgetFallback={handleApplySampleBudgetFallback}
           />
 
-          {/* Confirmation & Replacement Landmark Panels (triggered from the persistent map-pin popup) */}
+          {/* Replacement Landmark Panel in the sidebar (Skip confirms inline on the map pin popup) */}
           {activeDispatchPanel === "replace" && (
             <ReplaceDeliveryPanel
               stops={activeCache.stops}
@@ -1151,28 +1258,6 @@ export function BreakPlannerWorkspace({
               error={dispatchEditError}
               onApply={handleApplyReplacement}
               onRetry={handleApplyReplacement}
-              onClose={() => {
-                setActiveDispatchPanel("none");
-                setDispatchEditError(null);
-              }}
-            />
-          )}
-
-          {activeDispatchPanel === "skip" && (
-            <SkipDeliveryPanel
-              stops={activeCache.stops}
-              selectedStopIndex={skipStopIndex}
-              onSelectStopIndex={(idx) => {
-                setSkipStopIndex(idx);
-                setDispatchEditError(null);
-              }}
-              activeBreakLegIndex={addedBreak?.legIndex ?? null}
-              activeBreakName={addedBreak?.placeName ?? null}
-              currentEditSummary={formatCurrentEditSummary(activeDispatchEdit)}
-              isLoading={isApplyingDispatchEdit}
-              error={dispatchEditError}
-              onApply={handleApplySkip}
-              onRetry={handleApplySkip}
               onClose={() => {
                 setActiveDispatchPanel("none");
                 setDispatchEditError(null);
@@ -1466,10 +1551,14 @@ export function BreakPlannerWorkspace({
           proposedSkip={proposedSkip}
           minStopMin={minStopMin}
           selectedStopIndex={stopSelection.selectedStopIndex}
+          selectedStopMode={stopSelection.mode}
+          skipConfirmState={skipConfirmState}
           activeDispatchEdit={activeDispatchEdit}
           onSelectDeliveryStop={handleSelectDeliveryStop}
           onCloseStopPopup={handleCloseStopPopup}
           onStartSkipFromStopPopup={handleStartSkipFromStopPopup}
+          onConfirmSkipFromStopPopup={handleApplySkip}
+          onCancelSkipInStopPopup={handleCancelSkipInStopPopup}
           onStartReplaceFromStopPopup={handleStartReplaceFromStopPopup}
           onUndoDispatchEdit={handleUndoDispatchEdit}
           selectedCandidateId={previewCandidate?.place.id ?? null}

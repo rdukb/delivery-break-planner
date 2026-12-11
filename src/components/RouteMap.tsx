@@ -8,6 +8,7 @@ import {
   ArrowRightLeft,
   CheckCircle2,
   Compass,
+  Loader2,
   Lock,
   Plus,
   RotateCcw,
@@ -35,6 +36,7 @@ import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 import {
   getStopActionEligibility,
   resolveStopKeyboardAction,
+  type StopActionMode,
 } from "@/lib/stopSelection";
 
 const OPENFREEMAP_STYLE = "https://tiles.openfreemap.org/styles/liberty";
@@ -78,6 +80,20 @@ function fitStatusColor(status: string): string {
   }
 }
 
+export interface StopPopupSkipConfirmState {
+  readonly prevStopCode: string;
+  readonly nextStopCode: string;
+  readonly prevShortName: string;
+  readonly nextShortName: string;
+  readonly liveCallCount: number;
+  readonly affectedBreakName: string | null;
+  readonly activeBreakName: string | null;
+  readonly activeBreakLegIndex: LegIndex | null;
+  readonly currentEditSummary: string | null;
+  readonly isLoading: boolean;
+  readonly error: string | null;
+}
+
 interface RouteMapProps {
   routeKey: string;
   stops: readonly FixedStop[];
@@ -94,10 +110,14 @@ interface RouteMapProps {
   proposedSkip?: ProposedSkipPreview | null;
   minStopMin: number;
   selectedStopIndex?: number | null;
+  selectedStopMode?: StopActionMode;
+  skipConfirmState?: StopPopupSkipConfirmState | null;
   activeDispatchEdit?: ActiveDispatchEdit | null;
   onSelectDeliveryStop?: (stopIndex: number) => void;
   onCloseStopPopup?: (restoreFocus?: boolean) => void;
   onStartSkipFromStopPopup?: (stopIndex: number) => void;
+  onConfirmSkipFromStopPopup?: (stopIndex: number) => void;
+  onCancelSkipInStopPopup?: () => void;
   onStartReplaceFromStopPopup?: (stopIndex: number) => void;
   onUndoDispatchEdit?: () => void;
   selectedCandidateId: string | null;
@@ -123,10 +143,14 @@ export function RouteMap({
   proposedSkip,
   minStopMin,
   selectedStopIndex = null,
+  selectedStopMode = "overview",
+  skipConfirmState = null,
   activeDispatchEdit = null,
   onSelectDeliveryStop,
   onCloseStopPopup,
   onStartSkipFromStopPopup,
+  onConfirmSkipFromStopPopup,
+  onCancelSkipInStopPopup,
   onStartReplaceFromStopPopup,
   onUndoDispatchEdit,
   selectedCandidateId,
@@ -155,6 +179,8 @@ export function RouteMap({
   onCloseStopPopupRef.current = onCloseStopPopup;
   const selectedStopIndexRef = useRef<number | null>(selectedStopIndex);
   selectedStopIndexRef.current = selectedStopIndex;
+  const isSkipLoadingRef = useRef<boolean>(Boolean(skipConfirmState?.isLoading));
+  isSkipLoadingRef.current = Boolean(skipConfirmState?.isLoading);
 
   const fitRouteBounds = () => {
     const map = mapRef.current;
@@ -432,9 +458,10 @@ export function RouteMap({
       }
     });
 
-    // Clicking empty map area closes any open persistent delivery-stop popup
+    // Clicking empty map area closes any open persistent delivery-stop popup (unless a live skip is in flight)
     map.on("click", (e) => {
       if (selectedStopIndexRef.current === null) return;
+      if (isSkipLoadingRef.current) return;
       const hitCandidate = map.getLayer("candidate-circles")
         ? map.queryRenderedFeatures(e.point, { layers: ["candidate-circles"] })
         : [];
@@ -711,6 +738,7 @@ export function RouteMap({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (resolveStopKeyboardAction(event.key, "card") === "close") {
+        if (isSkipLoadingRef.current) return;
         event.preventDefault();
         onCloseStopPopupRef.current?.(true);
       }
@@ -726,6 +754,66 @@ export function RouteMap({
       setStopPopupHost(null);
     };
   }, [selectedStopIndex, stops, mapReady]);
+
+  // Keep the persistent stop popup cleanly inside the map viewport when it opens,
+  // transitions into Skip confirmation, shows an inline error, or after map animations settle.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady || !stopPopupHost || selectedStopIndex === null) {
+      return;
+    }
+
+    let rafId: number | null = null;
+    const nudgePopupIntoViewport = () => {
+      const popupEl = stopActionPopupRef.current?.getElement();
+      const mapEl = containerRef.current;
+      if (!popupEl || !mapEl) return;
+
+      const mapRect = mapEl.getBoundingClientRect();
+      const popRect = popupEl.getBoundingClientRect();
+      if (popRect.width === 0 || popRect.height === 0) return;
+
+      const padX = 16;
+      const padTop = 16;
+      const padBottom = 56;
+
+      let dx = 0;
+      let dy = 0;
+      if (popRect.left < mapRect.left + padX) {
+        dx = popRect.left - (mapRect.left + padX);
+      } else if (popRect.right > mapRect.right - padX) {
+        dx = popRect.right - (mapRect.right - padX);
+      }
+      if (popRect.top < mapRect.top + padTop) {
+        dy = popRect.top - (mapRect.top + padTop);
+      } else if (popRect.bottom > mapRect.bottom - padBottom) {
+        dy = popRect.bottom - (mapRect.bottom - padBottom);
+      }
+
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+        map.panBy([dx, dy], { duration: 240 });
+      }
+    };
+
+    const scheduleCheck = () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(nudgePopupIntoViewport);
+    };
+
+    scheduleCheck();
+    map.once("moveend", scheduleCheck);
+
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      map.off("moveend", scheduleCheck);
+    };
+  }, [
+    stopPopupHost,
+    selectedStopIndex,
+    selectedStopMode,
+    skipConfirmState?.error,
+    mapReady,
+  ]);
 
   // Pre-Apply Skip Preview Auto-Fit (ZERO route changes, ZERO OSRM calls)
   useEffect(() => {
@@ -1340,12 +1428,20 @@ export function RouteMap({
                   ? "bg-indigo-600 text-white"
                   : "bg-blue-600 text-white";
 
+          const isConfirmingSkip =
+            selectedStopMode === "skip" && canSkip && Boolean(skipConfirmState);
+
           return createPortal(
             <div
               role="dialog"
-              aria-label={`Stop ${stop.code} actions: ${stop.name}`}
+              aria-label={
+                isConfirmingSkip
+                  ? `Confirm skipping Stop ${stop.code}: ${stop.name}`
+                  : `Stop ${stop.code} actions: ${stop.name}`
+              }
               data-testid="stop-pin-popup"
               data-stop-index={selectedStopIndex}
+              data-stop-mode={isConfirmingSkip ? "skip" : "overview"}
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
               className="min-w-[272px] max-w-[324px] text-left text-slate-900 space-y-2.5"
@@ -1385,103 +1481,186 @@ export function RouteMap({
                 </div>
                 <button
                   type="button"
+                  disabled={Boolean(skipConfirmState?.isLoading)}
                   onClick={() => onCloseStopPopup?.(true)}
                   aria-label="Close stop popup"
-                  className="shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition-colors"
+                  className="shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-40 transition-colors"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               </div>
 
-              {/* Ineligible explanation (Start / Final / Short route) */}
-              {ineligibleReason && (
-                <p
-                  data-testid="stop-popup-ineligible"
-                  className="flex items-start gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] leading-snug text-slate-600"
-                >
-                  <Lock
-                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400"
-                    aria-hidden="true"
-                  />
-                  <span>{ineligibleReason}</span>
-                </p>
-              )}
+              {isConfirmingSkip && skipConfirmState ? (
+                <div className="space-y-2" data-testid="stop-popup-skip-confirm">
+                  {skipConfirmState.currentEditSummary && (
+                    <p className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-950 leading-snug">
+                      Replaces current edit ({skipConfirmState.currentEditSummary}).
+                    </p>
+                  )}
 
-              {/* Already-skipped Undo action */}
-              {canUndoSkip && activeDispatchEdit?.kind === "skip" && (
-                <div className="space-y-2">
-                  <p className="text-[11px] text-slate-600 leading-snug">
-                    Bridged Stop {activeDispatchEdit.prevStop.code} → Stop{" "}
-                    {activeDispatchEdit.nextStop.code} live.
+                  <p className="text-[11px] leading-snug text-slate-700">
+                    Bridge{" "}
+                    <strong className="font-semibold text-slate-900">
+                      Stop {skipConfirmState.prevStopCode} → Stop{" "}
+                      {skipConfirmState.nextStopCode}
+                    </strong>{" "}
+                    ({skipConfirmState.liveCallCount} live{" "}
+                    {skipConfirmState.liveCallCount === 1 ? "call" : "calls"}) and
+                    keep your finish target
+                    {skipConfirmState.affectedBreakName
+                      ? `, rechecking ${skipConfirmState.affectedBreakName} on the bridged leg.`
+                      : skipConfirmState.activeBreakName &&
+                          skipConfirmState.activeBreakLegIndex !== null
+                        ? `. ${skipConfirmState.activeBreakName} on Leg ${skipConfirmState.activeBreakLegIndex} rechecks offline.`
+                        : "."}
                   </p>
-                  <button
-                    type="button"
-                    data-testid="stop-popup-undo"
-                    onClick={() => {
-                      onUndoDispatchEdit?.();
-                      onCloseStopPopup?.(false);
-                    }}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-200 transition-colors"
-                  >
-                    <RotateCcw
-                      className="h-3.5 w-3.5 text-amber-800"
-                      aria-hidden="true"
-                    />
-                    Undo Skip (0 OSRM calls)
-                  </button>
-                </div>
-              )}
 
-              {/* Already-replaced Revert action */}
-              {canRevertReplace && activeDispatchEdit?.kind === "replace" && (
-                <button
-                  type="button"
-                  data-testid="stop-popup-revert"
-                  onClick={() => {
-                    onUndoDispatchEdit?.();
-                    onCloseStopPopup?.(false);
-                  }}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 transition-colors"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  Revert to {activeDispatchEdit.originalStop.shortName}
-                </button>
-              )}
+                  {skipConfirmState.error && (
+                    <div
+                      role="alert"
+                      data-testid="stop-popup-skip-error"
+                      className="flex items-start gap-1.5 rounded-md border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] leading-snug text-rose-950"
+                    >
+                      <AlertTriangle
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600"
+                        aria-hidden="true"
+                      />
+                      <span>{skipConfirmState.error}</span>
+                    </div>
+                  )}
 
-              {/* Explicit Stop-Numbered Actions: Amber Skip / Indigo Replace */}
-              {(canSkip || canReplace) && (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    data-testid="stop-popup-skip"
-                    disabled={!canSkip}
-                    onClick={() =>
-                      onStartSkipFromStopPopup?.(selectedStopIndex)
-                    }
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950 whitespace-nowrap hover:bg-amber-200 disabled:opacity-40 transition-colors"
-                  >
-                    <SkipForward
-                      className="h-3.5 w-3.5 shrink-0 text-amber-800"
-                      aria-hidden="true"
-                    />
-                    Skip Stop {stop.code}
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="stop-popup-replace"
-                    disabled={!canReplace}
-                    onClick={() =>
-                      onStartReplaceFromStopPopup?.(selectedStopIndex)
-                    }
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap hover:border-indigo-700 hover:bg-indigo-700 disabled:opacity-40 transition-colors"
-                  >
-                    <ArrowRightLeft
-                      className="h-3.5 w-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    Replace Stop {stop.code}
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      data-testid="stop-popup-apply-skip"
+                      disabled={skipConfirmState.isLoading}
+                      onClick={() =>
+                        onConfirmSkipFromStopPopup?.(selectedStopIndex)
+                      }
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950 whitespace-nowrap hover:bg-amber-200 disabled:opacity-60 transition-colors"
+                    >
+                      {skipConfirmState.isLoading ? (
+                        <>
+                          <Loader2
+                            className="h-3.5 w-3.5 shrink-0 animate-spin text-amber-800"
+                            aria-hidden="true"
+                          />
+                          Skipping…
+                        </>
+                      ) : (
+                        <>
+                          <SkipForward
+                            className="h-3.5 w-3.5 shrink-0 text-amber-800"
+                            aria-hidden="true"
+                          />
+                          {skipConfirmState.error ? "Retry Skip" : "Apply Skip"}
+                        </>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="stop-popup-cancel-skip"
+                      disabled={skipConfirmState.isLoading}
+                      onClick={() => onCancelSkipInStopPopup?.()}
+                      className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 whitespace-nowrap hover:bg-slate-50 disabled:opacity-40 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </div>
+              ) : (
+                <>
+                  {/* Ineligible explanation (Start / Final / Short route) */}
+                  {ineligibleReason && (
+                    <p
+                      data-testid="stop-popup-ineligible"
+                      className="flex items-start gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] leading-snug text-slate-600"
+                    >
+                      <Lock
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400"
+                        aria-hidden="true"
+                      />
+                      <span>{ineligibleReason}</span>
+                    </p>
+                  )}
+
+                  {/* Already-skipped Undo action */}
+                  {canUndoSkip && activeDispatchEdit?.kind === "skip" && (
+                    <div className="space-y-2">
+                      <p className="text-[11px] text-slate-600 leading-snug">
+                        Bridged Stop {activeDispatchEdit.prevStop.code} → Stop{" "}
+                        {activeDispatchEdit.nextStop.code} live.
+                      </p>
+                      <button
+                        type="button"
+                        data-testid="stop-popup-undo"
+                        onClick={() => {
+                          onUndoDispatchEdit?.();
+                          onCloseStopPopup?.(false);
+                        }}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-200 transition-colors"
+                      >
+                        <RotateCcw
+                          className="h-3.5 w-3.5 text-amber-800"
+                          aria-hidden="true"
+                        />
+                        Undo Skip (0 OSRM calls)
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Already-replaced Revert action */}
+                  {canRevertReplace && activeDispatchEdit?.kind === "replace" && (
+                    <button
+                      type="button"
+                      data-testid="stop-popup-revert"
+                      onClick={() => {
+                        onUndoDispatchEdit?.();
+                        onCloseStopPopup?.(false);
+                      }}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100 transition-colors"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Revert to {activeDispatchEdit.originalStop.shortName}
+                    </button>
+                  )}
+
+                  {/* Explicit Stop-Numbered Actions: Amber Skip / Indigo Replace */}
+                  {(canSkip || canReplace) && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        data-testid="stop-popup-skip"
+                        disabled={!canSkip}
+                        onClick={() =>
+                          onStartSkipFromStopPopup?.(selectedStopIndex)
+                        }
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-amber-400 bg-amber-100 px-2.5 py-1.5 text-xs font-semibold text-amber-950 whitespace-nowrap hover:bg-amber-200 disabled:opacity-40 transition-colors"
+                      >
+                        <SkipForward
+                          className="h-3.5 w-3.5 shrink-0 text-amber-800"
+                          aria-hidden="true"
+                        />
+                        Skip Stop {stop.code}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="stop-popup-replace"
+                        disabled={!canReplace}
+                        onClick={() =>
+                          onStartReplaceFromStopPopup?.(selectedStopIndex)
+                        }
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-indigo-600 bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white whitespace-nowrap hover:border-indigo-700 hover:bg-indigo-700 disabled:opacity-40 transition-colors"
+                      >
+                        <ArrowRightLeft
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        Replace Stop {stop.code}
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>,
             stopPopupHost

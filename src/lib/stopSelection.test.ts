@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadAllRouteCaches } from "@/lib/routeCache";
 import {
   INITIAL_STOP_SELECTION,
+  cancelSkipInStopPopup,
   closeSelectedStop,
   getStopActionEligibility,
   resolveStopKeyboardAction,
@@ -19,7 +20,10 @@ import {
   executeReplaceDelivery,
   type RouteFetcher,
 } from "@/lib/replaceDelivery";
-import { executeSkipDelivery } from "@/lib/skipDelivery";
+import {
+  buildEffectiveRouteWithSkip,
+  executeSkipDelivery,
+} from "@/lib/skipDelivery";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -215,15 +219,22 @@ describe("Unified delivery stop selection & eligibility", () => {
     const opened = toggleSelectedStop(INITIAL_STOP_SELECTION, 1, 5);
     expect(opened).toEqual({ selectedStopIndex: 1, mode: "overview" });
 
-    // Starting "Skip Stop 1" from popup transitions straight to skip confirmation for Stop 1
+    // Starting "Skip Stop 1" turns the same pin popup into inline Skip confirmation (no sidebar Skip panel)
     const skipStart = startActionFromStopPopup(1, "skip");
     expect(skipStart).toEqual({
-      stopSelection: INITIAL_STOP_SELECTION,
-      activeDispatchPanel: "skip",
+      stopSelection: { selectedStopIndex: 1, mode: "skip" },
+      activeDispatchPanel: "none",
       targetStopIndex: 1,
     });
 
-    // Starting "Replace Stop 1" from popup transitions straight to replace landmark panel for Stop 1
+    // Cancelling inside the popup returns to stop actions ("overview") on the same stop without changing the route
+    const cancelled = cancelSkipInStopPopup(skipStart.stopSelection);
+    expect(cancelled).toEqual({ selectedStopIndex: 1, mode: "overview" });
+    expect(cancelSkipInStopPopup(INITIAL_STOP_SELECTION)).toEqual(
+      INITIAL_STOP_SELECTION
+    );
+
+    // Starting "Replace Stop 1" from popup still opens the Replace panel in the sidebar
     const replaceStart = startActionFromStopPopup(1, "replace");
     expect(replaceStart).toEqual({
       stopSelection: INITIAL_STOP_SELECTION,
@@ -232,5 +243,61 @@ describe("Unified delivery stop selection & eligibility", () => {
     });
 
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("refreshes an affected break preview when Skip is applied and restores baseline on Undo", async () => {
+    const cache4 = loadAllRouteCaches()["campbell-4-deliveries"];
+    // Pick a candidate with an active cached route on Leg 2 (Lynhaven -> Monroe)
+    const affectedCandidate = cache4.candidates.find(
+      (c) => c.legRoutes[2]?.status === "ok"
+    );
+    expect(affectedCandidate).toBeDefined();
+    if (!affectedCandidate) return;
+
+    const okFetcher: RouteFetcher = vi.fn(async (waypoints) => ({
+      ok: true as const,
+      durationSec: waypoints.length === 3 ? 290 : 210,
+      distanceMeters: waypoints.length === 3 ? 2400 : 1900,
+      geometry: { type: "LineString" as const, coordinates: [...waypoints] },
+    }));
+
+    // Skip Stop 1 (Lynhaven) while previewing affectedCandidate on removed Leg 2 -> 2 live calls (bridged leg + break recheck)
+    const skipRes = await executeSkipDelivery({
+      stops: cache4.stops,
+      baselineLegs: cache4.baselineLegs,
+      stopIndex: 1,
+      affectedBreaks: [
+        {
+          placeId: affectedCandidate.place.id,
+          legIndex: 2,
+          coordinates: affectedCandidate.place.coordinates,
+        },
+      ],
+      routeFetcher: okFetcher,
+    });
+    expect(skipRes.ok).toBe(true);
+    if (!skipRes.ok) return;
+    expect(skipRes.skip.liveCallsMade).toBe(2);
+
+    const effective = buildEffectiveRouteWithSkip({
+      baseStops: cache4.stops,
+      baseLegs: cache4.legs,
+      baseBaselineLegs: cache4.baselineLegs,
+      baseCandidates: cache4.candidates,
+      skip: skipRes.skip,
+    });
+
+    const refreshed = effective.candidates.find(
+      (c) => c.place.id === affectedCandidate.place.id
+    );
+    expect(refreshed?.legRoutes[1]?.status).toBe("ok");
+    expect(refreshed?.legRoutes[1]?.addedDriveSec).toBe(80);
+    expect(refreshed?.legRoutes[2]).toBeUndefined();
+
+    // Baseline cache stays untouched so 0-network Undo restores the original route and Leg 2 preview
+    const original = cache4.candidates.find(
+      (c) => c.place.id === affectedCandidate.place.id
+    );
+    expect(original?.legRoutes[2]?.status).toBe("ok");
   });
 });

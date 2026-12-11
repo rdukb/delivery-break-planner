@@ -55,22 +55,49 @@ export function closeSelectedStop(): StopSelectionState {
 }
 
 /**
- * Transitions directly from the persistent map-pin popup into the corresponding
- * confirmation panel ("skip" or "replace") for that exact stop, closing the
- * overview popup so it does not obscure the pre-Apply map preview.
+ * Transitions from the persistent map-pin popup into the corresponding action:
+ * - "skip": turns the same anchored pin popup into an inline Apply Skip / Cancel confirmation
+ *   (activeDispatchPanel stays "none" so no left-side Skip panel opens).
+ * - "replace": closes the pin popup and opens the Replace landmark panel in the sidebar.
  */
 export function startActionFromStopPopup(
   stopIndex: number,
   action: "skip" | "replace"
 ): {
   stopSelection: StopSelectionState;
-  activeDispatchPanel: "skip" | "replace";
+  activeDispatchPanel: "none" | "replace";
   targetStopIndex: number;
 } {
+  if (action === "skip") {
+    return {
+      stopSelection: {
+        selectedStopIndex: stopIndex,
+        mode: "skip",
+      },
+      activeDispatchPanel: "none",
+      targetStopIndex: stopIndex,
+    };
+  }
   return {
     stopSelection: INITIAL_STOP_SELECTION,
-    activeDispatchPanel: action,
+    activeDispatchPanel: "replace",
     targetStopIndex: stopIndex,
+  };
+}
+
+/**
+ * Cancels inline Skip confirmation inside the pin popup, returning that same popup
+ * directly to the stop actions ("overview") without changing the route.
+ */
+export function cancelSkipInStopPopup(
+  current: StopSelectionState
+): StopSelectionState {
+  if (current.selectedStopIndex === null) {
+    return INITIAL_STOP_SELECTION;
+  }
+  return {
+    selectedStopIndex: current.selectedStopIndex,
+    mode: "overview",
   };
 }
 
