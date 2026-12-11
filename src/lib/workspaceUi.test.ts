@@ -17,6 +17,7 @@ import {
   ROUTE_LOAD_FILTER_RESET,
   SAMPLE_SCENARIO_CONFIG,
   capturePreDemoSnapshot,
+  collectRouteFitCoordinates,
   deriveProposedReplacementPreview,
   deriveProposedSkipPreview,
   deriveSamplePromptState,
@@ -106,6 +107,52 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
       slackMinutes: 15,
       minStopMinutes: 8,
     });
+  });
+
+  it("collects full route coordinates for post-Add and post-Dismiss auto-fit, including any added break detour & pin and excluding dismissed previews", () => {
+    const cache10 = loadAllRouteCaches()["campbell-10-deliveries"];
+    const orchard = cache10.candidates.find((c) =>
+      c.place.name.toLowerCase().includes("orchard valley coffee")
+    );
+    expect(orchard).toBeDefined();
+    if (!orchard) return;
+
+    const orchardLeg7 = orchard.legRoutes[7];
+    expect(orchardLeg7?.status).toBe("ok");
+    expect(orchardLeg7?.geometry?.coordinates.length).toBeGreaterThan(0);
+
+    // Dismiss with no added break -> fits all 11 stops + 10 baseline legs only
+    const baseOnly = collectRouteFitCoordinates({
+      stops: cache10.stops,
+      baselineLegs: cache10.baselineLegs,
+      addedBreakGeometry: null,
+      addedBreakCoordinates: null,
+    });
+    const expectedBaseCount =
+      cache10.stops.length +
+      cache10.baselineLegs.reduce(
+        (sum, leg) => sum + leg.geometry.coordinates.length,
+        0
+      );
+    expect(baseOnly).toHaveLength(expectedBaseCount);
+    expect(baseOnly).not.toContainEqual(orchard.place.coordinates);
+
+    // Add Break (or Dismiss a second preview while Orchard Valley Coffee is already added)
+    // -> includes full route + added break detour geometry + break pin coordinates
+    const withAddedBreak = collectRouteFitCoordinates({
+      stops: cache10.stops,
+      baselineLegs: cache10.baselineLegs,
+      addedBreakGeometry: orchardLeg7?.geometry ?? null,
+      addedBreakCoordinates: orchard.place.coordinates,
+    });
+    expect(withAddedBreak).toHaveLength(
+      expectedBaseCount + (orchardLeg7?.geometry?.coordinates.length ?? 0) + 1
+    );
+    expect(withAddedBreak).toContainEqual(orchard.place.coordinates);
+    expect(withAddedBreak).toContainEqual(cache10.stops[0].coordinates);
+    expect(withAddedBreak).toContainEqual(
+      cache10.stops[cache10.stops.length - 1].coordinates
+    );
   });
 
   it("collapses the finish-target breakdown to a one-line summary by default after applying a replacement", () => {

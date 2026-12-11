@@ -22,15 +22,17 @@ import type {
   EvaluatedCandidate,
   FixedStop,
   LegIndex,
+  LngLat,
 } from "@/types/planner";
 import { formatAddedDrive, getActiveBreakWarning } from "@/lib/evaluator";
 import {
   formatBreakConstraintWarning,
   formatBreakTimeLeftCompact,
 } from "@/lib/timeFormatting";
-import type {
-  ProposedReplacementPreview,
-  ProposedSkipPreview,
+import {
+  collectRouteFitCoordinates,
+  type ProposedReplacementPreview,
+  type ProposedSkipPreview,
 } from "@/lib/workspaceUi";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 import {
@@ -98,11 +100,13 @@ export interface StopPopupSkipConfirmState {
 
 interface RouteMapProps {
   routeKey: string;
+  routeFitRequestId?: number;
   stops: readonly FixedStop[];
   baselineLegs: readonly BaselineLegRoute[];
   candidates: readonly EvaluatedCandidate[];
   previewBreak: BreakInsertionSelection | null;
   addedBreak: BreakInsertionSelection | null;
+  addedBreakCoordinates?: LngLat | null;
   recheckNote?: string | null;
   replacedStopIndex?: number | null;
   skippedStopIndex?: number | null;
@@ -141,11 +145,13 @@ interface RouteMapProps {
 
 export function RouteMap({
   routeKey,
+  routeFitRequestId = 0,
   stops,
   baselineLegs,
   candidates,
   previewBreak,
   addedBreak,
+  addedBreakCoordinates = null,
   recheckNote,
   replacedStopIndex,
   skippedStopIndex,
@@ -195,6 +201,7 @@ export function RouteMap({
   const isSkipLoadingRef = useRef<boolean>(Boolean(skipConfirmState?.isLoading));
   isSkipLoadingRef.current = Boolean(skipConfirmState?.isLoading);
   const lastHandledFocusSeqRef = useRef<number>(0);
+  const lastHandledRouteFitIdRef = useRef<number>(0);
 
   const fitRouteBounds = () => {
     const map = mapRef.current;
@@ -1004,6 +1011,49 @@ export function RouteMap({
     fitRouteBounds();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey, mapReady]);
+
+  // Fit the full current route (including any committed break detour & pin) once after
+  // Add Break or Dismiss preview, without overriding subsequent manual pan/zoom or unrelated updates.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (
+      !map ||
+      !mapReady ||
+      routeFitRequestId === 0 ||
+      lastHandledRouteFitIdRef.current === routeFitRequestId
+    ) {
+      return;
+    }
+
+    lastHandledRouteFitIdRef.current = routeFitRequestId;
+
+    const coords = collectRouteFitCoordinates({
+      stops,
+      baselineLegs,
+      addedBreakGeometry: addedBreak?.geometry ?? null,
+      addedBreakCoordinates: addedBreak ? addedBreakCoordinates : null,
+    });
+    if (coords.length === 0) return;
+
+    const bounds = new maplibregl.LngLatBounds();
+    for (const coord of coords) {
+      bounds.extend(coord);
+    }
+    if (!bounds.isEmpty()) {
+      map.fitBounds(bounds, {
+        padding: { top: 136, right: 64, bottom: 96, left: 64 },
+        maxZoom: 14.6,
+        duration: 450,
+      });
+    }
+  }, [
+    routeFitRequestId,
+    mapReady,
+    stops,
+    baselineLegs,
+    addedBreak,
+    addedBreakCoordinates,
+  ]);
 
   // On larger routes (e.g. 10 stops), gently frame the previewed leg + break stop for clarity
   useEffect(() => {

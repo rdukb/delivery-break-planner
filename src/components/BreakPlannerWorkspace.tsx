@@ -106,6 +106,7 @@ export function BreakPlannerWorkspace({
   const [activePresetId, setActivePresetId] =
     useState<PresetId>(defaultPresetId);
   const [routeSessionVersion, setRouteSessionVersion] = useState<number>(0);
+  const [routeFitRequestId, setRouteFitRequestId] = useState<number>(0);
   const [importStatus, setImportStatus] =
     useState<ImportedRouteBannerState | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
@@ -577,6 +578,14 @@ export function BreakPlannerWorkspace({
     );
     if (!candidate) return null;
     return buildSelection(candidate, addedTarget.legIndex);
+  }, [addedTarget, allEvaluatedUnfiltered]);
+
+  const addedBreakCoordinates = useMemo(() => {
+    if (!addedTarget) return null;
+    const candidate = allEvaluatedUnfiltered.find(
+      (c) => c.place.id === addedTarget.placeId
+    );
+    return candidate?.place.coordinates ?? null;
   }, [addedTarget, allEvaluatedUnfiltered]);
 
   // Contextual recheck note shown on the added break banner after Replace or Skip updates slack
@@ -1130,6 +1139,12 @@ export function BreakPlannerWorkspace({
     }
   };
 
+  const handleDismissPreview = () => {
+    setPreviewTarget(null);
+    setPreEditPreviewTarget(null);
+    setRouteFitRequestId((n) => n + 1);
+  };
+
   const handleAddBreakOnLeg = (
     candidate: EvaluatedCandidate,
     legIndex: LegIndex
@@ -1140,6 +1155,8 @@ export function BreakPlannerWorkspace({
     setPreEditBreakTimeLeftSec(null);
     setPreEditAddedTarget(null);
     setPreviewTarget(null);
+    setPreEditPreviewTarget(null);
+    setRouteFitRequestId((n) => n + 1);
     setAnnouncement(
       `Added ${candidate.place.name} as a break on ${legOpt.legLabel}. Fixed delivery stop order unchanged.`
     );
@@ -1363,7 +1380,7 @@ export function BreakPlannerWorkspace({
             undoDispatchButtonRef={undoDispatchButtonRef}
             onSelectLegFilter={setLegFilter}
             onRemoveAddedBreak={handleRemoveAddedBreak}
-            onDismissPreview={() => setPreviewTarget(null)}
+            onDismissPreview={handleDismissPreview}
             samplePrompt={samplePrompt}
             isDemoMode={isSampleActive}
             onDismissSamplePrompt={() => setIsSampleDismissed(true)}
@@ -1655,7 +1672,7 @@ export function BreakPlannerWorkspace({
               }
               onAddBreakOnLeg={handleAddBreakOnLeg}
               onRemoveBreak={handleRemoveAddedBreak}
-              onClose={() => setPreviewTarget(null)}
+              onClose={handleDismissPreview}
             />
           )}
         </aside>
@@ -1663,11 +1680,13 @@ export function BreakPlannerWorkspace({
         {/* Right MapLibre Canvas */}
         <RouteMap
           routeKey={`${activePresetId}-${routeSessionVersion}`}
+          routeFitRequestId={routeFitRequestId}
           stops={effectiveRoute.stops}
           baselineLegs={effectiveRoute.baselineLegs}
           candidates={candidates}
           previewBreak={previewBreak}
           addedBreak={addedBreak}
+          addedBreakCoordinates={addedBreakCoordinates}
           recheckNote={activeBreakRecheckNote}
           replacedStopIndex={
             activeDispatchEdit?.kind === "replace"
@@ -1703,7 +1722,7 @@ export function BreakPlannerWorkspace({
               handleAddBreakOnLeg(previewCandidate, previewBreak.legIndex);
             }
           }}
-          onDismissPreview={() => setPreviewTarget(null)}
+          onDismissPreview={handleDismissPreview}
           onRemoveAddedBreak={handleRemoveAddedBreak}
         />
       </main>

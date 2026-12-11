@@ -1,10 +1,12 @@
 import type {
+  BaselineLegRoute,
   BreakInsertionSelection,
   BreakNeed,
   CachedCandidateEntry,
   FixedStop,
   LegFilter,
   LegIndex,
+  LngLat,
   PresetId,
   RouteCachePayload,
 } from "@/types/planner";
@@ -370,6 +372,38 @@ export function deriveProposedReplacementPreview(params: {
     landmark,
     affectedLegIndices: [selectedStopIndex, selectedStopIndex + 1],
   };
+}
+
+/**
+ * Collects all coordinates needed to fit the full current route after Add Break or Dismiss:
+ * - Includes all route stops and baseline legs.
+ * - Includes the committed added break detour geometry and pin when an added break exists.
+ * - Intentionally excludes any dismissed preview detour.
+ */
+export function collectRouteFitCoordinates(params: {
+  stops: readonly FixedStop[];
+  baselineLegs: readonly BaselineLegRoute[];
+  addedBreakGeometry?: { readonly coordinates: readonly LngLat[] } | null;
+  addedBreakCoordinates?: LngLat | null;
+}): LngLat[] {
+  const coords: LngLat[] = [];
+  for (const stop of params.stops) {
+    coords.push(stop.coordinates);
+  }
+  for (const leg of params.baselineLegs) {
+    for (const coord of leg.geometry.coordinates) {
+      coords.push(coord);
+    }
+  }
+  if (params.addedBreakGeometry) {
+    for (const coord of params.addedBreakGeometry.coordinates) {
+      coords.push(coord);
+    }
+  }
+  if (params.addedBreakCoordinates) {
+    coords.push(params.addedBreakCoordinates);
+  }
+  return coords;
 }
 
 /**
