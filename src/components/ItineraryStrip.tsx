@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  Lock,
   RotateCcw,
   X,
 } from "lucide-react";
@@ -171,10 +170,6 @@ export function ItineraryStrip({
           <h2 className="text-[11px] font-bold uppercase tracking-wider text-slate-600 truncate">
             Fixed Itinerary
           </h2>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
-            <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-            Locked
-          </span>
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
@@ -546,7 +541,10 @@ export function ItineraryStrip({
             )}
         </div>
       ) : (
-        <ol className="rail-scroll max-h-[24vh] overflow-y-auto space-y-0.5 pr-1">
+        <ol
+          data-testid="itinerary-stop-list"
+          className="rail-scroll max-h-[22vh] overflow-y-auto space-y-0.5 pr-1"
+        >
           {timeline.map((item) => {
             if (item.kind === "skipped_stop") {
               const stopIdx = stops.findIndex((s) => s.id === item.stop.id);

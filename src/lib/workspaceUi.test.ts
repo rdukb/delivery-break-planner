@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadAllRouteCaches } from "@/lib/routeCache";
+import { ROUTE_PRESETS } from "@/data/itinerary";
 import { validateAndMatchImportedRoute } from "@/lib/routeImport";
 import {
   UNCACHED_REPLACEMENT_LANDMARKS,
@@ -38,12 +39,22 @@ afterEach(() => {
 });
 
 describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
-  it("defaults the itinerary to Compact for the 10-stop preset and bundled 10-stop JSON import", () => {
+  it("opens the itinerary expanded by default for both 4-stop and 10-stop routes and uses simplified preset labels", () => {
     const caches = loadAllRouteCaches();
-    expect(getDefaultItineraryCompact(caches["campbell-4-deliveries"].legs.length)).toBe(false);
-    expect(getDefaultItineraryCompact(caches["campbell-10-deliveries"].legs.length)).toBe(true);
+    expect(ROUTE_PRESETS["campbell-4-deliveries"].shortTitle).toBe(
+      "4-stop route"
+    );
+    expect(ROUTE_PRESETS["campbell-10-deliveries"].shortTitle).toBe(
+      "10-stop route"
+    );
+    expect(
+      getDefaultItineraryCompact(caches["campbell-4-deliveries"].legs.length)
+    ).toBe(false);
+    expect(
+      getDefaultItineraryCompact(caches["campbell-10-deliveries"].legs.length)
+    ).toBe(false);
 
-    // Imported bundled 10-stop JSON also defaults itinerary to Compact with 0 fetch calls
+    // Imported bundled 10-stop JSON also opens expanded with 0 fetch calls
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const raw = fs.readFileSync(
       path.resolve(process.cwd(), "public/examples/campbell-10-delivery-route.json"),
@@ -53,7 +64,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(imported.ok).toBe(true);
     if (!imported.ok) return;
 
-    expect(getDefaultItineraryCompact(imported.cache.legs.length)).toBe(true);
+    expect(getDefaultItineraryCompact(imported.cache.legs.length)).toBe(false);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

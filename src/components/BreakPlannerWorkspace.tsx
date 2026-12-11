@@ -334,6 +334,7 @@ export function BreakPlannerWorkspace({
     resetRouteInteractionState(samplePresetId);
 
     setPreDemoSnapshot(preservedSnapshot);
+    setIsItineraryCompact(true);
     setSlackMin(SAMPLE_SCENARIO_CONFIG.slackMin);
     setMinStopMin(SAMPLE_SCENARIO_CONFIG.minStopMin);
     setSkipStopIndex(SAMPLE_SCENARIO_CONFIG.skipStopIndex);

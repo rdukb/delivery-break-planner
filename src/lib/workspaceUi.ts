@@ -306,12 +306,12 @@ export interface ProposedSkipPreview {
 }
 
 /**
- * Defaults the itinerary strip to Compact automatically for multi-leg routes (> 4 legs,
- * e.g. the 10-stop preset and bundled 10-stop JSON import) so the break candidate list
- * retains generous scroll space at laptop viewport heights (768px–900px).
+ * Keeps the itinerary expanded by default in the planner (including the 10-stop route)
+ * with its own bounded scroll container so break filters and results stay reachable.
  */
-export function getDefaultItineraryCompact(legCount: number): boolean {
-  return legCount > 4;
+export function getDefaultItineraryCompact(_legCount?: number): boolean {
+  void _legCount;
+  return false;
 }
 
 /**

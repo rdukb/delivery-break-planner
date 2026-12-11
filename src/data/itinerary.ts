@@ -593,7 +593,7 @@ export interface RoutePresetDefinition {
 export const ROUTE_PRESETS: Record<PresetId, RoutePresetDefinition> = {
   "campbell-4-deliveries": {
     id: "campbell-4-deliveries",
-    shortTitle: "4-Stop Benchmark",
+    shortTitle: "4-stop route",
     name: "4-Stop Benchmark (Campbell / West SJ)",
     description:
       "Original 4-delivery fixed school corridor across Winchester, Cypress, Monroe, and Payne.",
@@ -605,7 +605,7 @@ export const ROUTE_PRESETS: Record<PresetId, RoutePresetDefinition> = {
   },
   "campbell-10-deliveries": {
     id: "campbell-10-deliveries",
-    shortTitle: "10-Stop Route (Campbell / West SJ)",
+    shortTitle: "10-stop route",
     name: "10-Stop Public Landmark Loop (Campbell / West SJ)",
     description:
       "10-delivery counter-clockwise public landmark loop (schools, parks, libraries, community center) strictly inside the Campbell / West San Jose Overture 2026-11-18.0 coverage box.",
