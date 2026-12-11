@@ -31,6 +31,7 @@ import {
   type ActiveDispatchEdit,
 } from "@/lib/skipDelivery";
 import {
+  PLANNER_DEFAULT_BUDGET,
   ROUTE_LOAD_FILTER_RESET,
   SAMPLE_SCENARIO_CONFIG,
   capturePreDemoSnapshot,
@@ -112,8 +113,12 @@ export function BreakPlannerWorkspace({
   const activeCache = presets[activePresetId];
 
   // User controls (Original Slack stays anchored to the original finish target)
-  const [slackMin, setSlackMin] = useState<number>(15);
-  const [minStopMin, setMinStopMin] = useState<number>(8);
+  const [slackMin, setSlackMin] = useState<number>(
+    PLANNER_DEFAULT_BUDGET.slackMin
+  );
+  const [minStopMin, setMinStopMin] = useState<number>(
+    PLANNER_DEFAULT_BUDGET.minStopMin
+  );
   const [needFilter, setNeedFilter] = useState<BreakNeed>("all");
   const [legFilter, setLegFilter] = useState<LegFilter>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
@@ -413,8 +418,8 @@ export function BreakPlannerWorkspace({
 
     setActivePresetId(defaultPresetId);
     setImportStatus(null);
-    setSlackMin(15);
-    setMinStopMin(8);
+    setSlackMin(PLANNER_DEFAULT_BUDGET.slackMin);
+    setMinStopMin(PLANNER_DEFAULT_BUDGET.minStopMin);
     resetRouteInteractionState(defaultPresetId);
     setRouteSessionVersion((v) => v + 1);
     setAnnouncement("Exited 30-second demo and returned to planner.");

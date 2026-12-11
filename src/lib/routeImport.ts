@@ -4,6 +4,7 @@ import {
   EXAMPLE_ROUTE_SCHEMA_VERSION,
   OVERTURE_COVERAGE_BBOX,
 } from "@/data/itinerary";
+import { PLANNER_DEFAULT_BUDGET } from "@/lib/workspaceUi";
 import type {
   ExampleRouteJson,
   LngLat,
@@ -271,12 +272,12 @@ export function validateAndMatchImportedRoute(
     typeof defaultsRaw?.slackMinutes === "number" &&
     Number.isFinite(defaultsRaw.slackMinutes)
       ? Math.max(8, Math.min(35, Math.round(defaultsRaw.slackMinutes)))
-      : 15;
+      : PLANNER_DEFAULT_BUDGET.slackMin;
   const minStopMinutes =
     typeof defaultsRaw?.minStopMinutes === "number" &&
     Number.isFinite(defaultsRaw.minStopMinutes)
       ? Math.max(5, Math.min(15, Math.round(defaultsRaw.minStopMinutes)))
-      : 8;
+      : PLANNER_DEFAULT_BUDGET.minStopMin;
 
   const validatedRoute: ExampleRouteJson = {
     schemaVersion: EXAMPLE_ROUTE_SCHEMA_VERSION,

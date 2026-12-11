@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { loadRouteCache } from "@/lib/routeCache";
 import { evaluateAllCandidates } from "@/lib/evaluator";
+import { PLANNER_DEFAULT_BUDGET } from "@/lib/workspaceUi";
 import { fetchOsrmRoute, sleep } from "@/lib/osrm";
 import { getStopById, isValidPresetId } from "@/data/itinerary";
 import type {
@@ -202,10 +203,15 @@ export async function GET(request: NextRequest) {
     const presetId = parsePresetId(searchParams.get("preset"));
     const cache = loadRouteCache(presetId);
 
-    const slackMin = parseNumberParam(searchParams.get("slackMin"), 15, 5, 60);
+    const slackMin = parseNumberParam(
+      searchParams.get("slackMin"),
+      PLANNER_DEFAULT_BUDGET.slackMin,
+      5,
+      60
+    );
     const minStopMin = parseNumberParam(
       searchParams.get("minStopMin"),
-      8,
+      PLANNER_DEFAULT_BUDGET.minStopMin,
       2,
       30
     );

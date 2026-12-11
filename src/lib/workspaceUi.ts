@@ -15,6 +15,11 @@ import {
 } from "@/lib/replaceDelivery";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 
+export const PLANNER_DEFAULT_BUDGET = {
+  slackMin: 12,
+  minStopMin: 10,
+} as const;
+
 export const SAMPLE_SCENARIO_CONFIG = {
   presetId: "campbell-10-deliveries" as PresetId,
   slackMin: 12,

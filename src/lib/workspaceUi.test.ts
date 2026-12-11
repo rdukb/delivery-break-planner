@@ -13,6 +13,7 @@ import {
 import {
   DEMO_COMPLETE_COPY,
   DEMO_START_HINT_COPY,
+  PLANNER_DEFAULT_BUDGET,
   ROUTE_LOAD_FILTER_RESET,
   SAMPLE_SCENARIO_CONFIG,
   capturePreDemoSnapshot,
@@ -66,6 +67,45 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
 
     expect(getDefaultItineraryCompact(imported.cache.legs.length)).toBe(false);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("uses 12 min Overall Slack and 10 min Min Stop as fresh-start planner defaults while preserving bundled JSON defaults and useful 4-stop results", () => {
+    expect(PLANNER_DEFAULT_BUDGET).toEqual({
+      slackMin: 12,
+      minStopMin: 10,
+    });
+
+    const caches = loadAllRouteCaches();
+    const cache4 = caches["campbell-4-deliveries"];
+    const evaluated4 = evaluateAllCandidates(
+      cache4.candidates,
+      cache4.baselineLegs,
+      cache4.legs,
+      {
+        slackBudgetSec: PLANNER_DEFAULT_BUDGET.slackMin * 60,
+        minStopSec: PLANNER_DEFAULT_BUDGET.minStopMin * 60,
+        needFilter: "all",
+        legFilter: "all",
+      }
+    );
+    const fitsCount = evaluated4.filter((c) => c.fitStatus === "fits").length;
+    expect(fitsCount).toBeGreaterThan(0);
+
+    // Bundled 10-stop JSON retains its declared 15 min / 8 min defaults
+    const raw = fs.readFileSync(
+      path.resolve(
+        process.cwd(),
+        "public/examples/campbell-10-delivery-route.json"
+      ),
+      "utf8"
+    );
+    const imported = validateAndMatchImportedRoute(raw, caches);
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) return;
+    expect(imported.route.defaults).toEqual({
+      slackMinutes: 15,
+      minStopMinutes: 8,
+    });
   });
 
   it("collapses the finish-target breakdown to a one-line summary by default after applying a replacement", () => {
