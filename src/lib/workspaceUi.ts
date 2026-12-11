@@ -1,7 +1,9 @@
 import type {
   BreakInsertionSelection,
+  BreakNeed,
   CachedCandidateEntry,
   FixedStop,
+  LegFilter,
   LegIndex,
   PresetId,
   RouteCachePayload,
@@ -23,6 +25,21 @@ export const SAMPLE_SCENARIO_CONFIG = {
   skipStopIndex: 6,
   fallbackSlackMin: 15,
 } as const;
+
+/**
+ * Candidate filters to apply whenever the active route changes (preset switch,
+ * JSON import, or the 30-second demo). A search or category chosen for one route
+ * must not silently hide candidates on the next route.
+ */
+export const ROUTE_CHANGE_FILTER_RESET: {
+  readonly needFilter: BreakNeed;
+  readonly legFilter: LegFilter;
+  readonly searchQuery: string;
+} = {
+  needFilter: "all",
+  legFilter: "all",
+  searchQuery: "",
+};
 
 export type SamplePromptState =
   | {
