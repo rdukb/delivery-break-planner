@@ -31,6 +31,7 @@ import {
   type ActiveDispatchEdit,
 } from "@/lib/skipDelivery";
 import {
+  ROUTE_CHANGE_FILTER_RESET,
   SAMPLE_SCENARIO_CONFIG,
   deriveProposedReplacementPreview,
   deriveProposedSkipPreview,
@@ -237,7 +238,9 @@ export function BreakPlannerWorkspace({
   );
 
   const resetRouteInteractionState = (nextPresetId: PresetId) => {
-    setLegFilter("all");
+    setNeedFilter(ROUTE_CHANGE_FILTER_RESET.needFilter);
+    setLegFilter(ROUTE_CHANGE_FILTER_RESET.legFilter);
+    setSearchQuery(ROUTE_CHANGE_FILTER_RESET.searchQuery);
     setPreviewTarget(null);
     setAddedTarget(null);
     setActiveDispatchEdit(null);
@@ -269,8 +272,6 @@ export function BreakPlannerWorkspace({
     setRouteSessionVersion((v) => v + 1);
     setImportStatus(null);
     setImportError(null);
-    setNeedFilter("all");
-    setSearchQuery("");
     resetRouteInteractionState(samplePresetId);
 
     setSlackMin(SAMPLE_SCENARIO_CONFIG.slackMin);

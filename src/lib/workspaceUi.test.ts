@@ -10,6 +10,7 @@ import {
   type RouteFetcher,
 } from "@/lib/replaceDelivery";
 import {
+  ROUTE_CHANGE_FILTER_RESET,
   SAMPLE_SCENARIO_CONFIG,
   deriveProposedReplacementPreview,
   deriveProposedSkipPreview,
@@ -423,5 +424,69 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
         budgetFallbackApplied: false,
       })
     ).toBeNull();
+  });
+});
+
+describe("Route change resets candidate filters", () => {
+  const EXAMPLES_DIR = path.resolve(process.cwd(), "public/examples");
+
+  const evaluateImported = (
+    file: string,
+    filters: Pick<
+      typeof ROUTE_CHANGE_FILTER_RESET,
+      "needFilter" | "legFilter" | "searchQuery"
+    >
+  ) => {
+    const raw = fs.readFileSync(path.join(EXAMPLES_DIR, file), "utf8");
+    const imported = validateAndMatchImportedRoute(raw, loadAllRouteCaches());
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) throw new Error(imported.error);
+    return evaluateAllCandidates(
+      imported.cache.candidates,
+      imported.cache.baselineLegs,
+      imported.cache.legs,
+      {
+        slackBudgetSec: imported.route.defaults.slackMinutes * 60,
+        minStopSec: imported.route.defaults.minStopMinutes * 60,
+        ...filters,
+      }
+    );
+  };
+
+  it("clears search, category and leg filters", () => {
+    expect(ROUTE_CHANGE_FILTER_RESET).toEqual({
+      needFilter: "all",
+      legFilter: "all",
+      searchQuery: "",
+    });
+  });
+
+  it("a stale 'Safeway' search would hide every 12-stop candidate; the reset shows the README's 17", () => {
+    const stale = evaluateImported("campbell-12-stop-no-good-fit.json", {
+      ...ROUTE_CHANGE_FILTER_RESET,
+      searchQuery: "Safeway",
+    });
+    expect(stale).toHaveLength(0);
+
+    const reset = evaluateImported(
+      "campbell-12-stop-no-good-fit.json",
+      ROUTE_CHANGE_FILTER_RESET
+    );
+    expect(reset).toHaveLength(17);
+    expect(reset.filter((c) => c.fitStatus === "fits")).toHaveLength(0);
+  });
+
+  it("a stale Quick Food filter would undercount the 8-stop route; the reset shows the README's 21 Fits budget", () => {
+    const stale = evaluateImported("campbell-8-stop-easy-choice.json", {
+      ...ROUTE_CHANGE_FILTER_RESET,
+      needFilter: "quick_food",
+    });
+    expect(stale.filter((c) => c.fitStatus === "fits").length).toBeLessThan(21);
+
+    const reset = evaluateImported(
+      "campbell-8-stop-easy-choice.json",
+      ROUTE_CHANGE_FILTER_RESET
+    );
+    expect(reset.filter((c) => c.fitStatus === "fits")).toHaveLength(21);
   });
 });
