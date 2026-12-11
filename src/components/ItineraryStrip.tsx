@@ -55,7 +55,10 @@ interface ItineraryStripProps {
   onRemoveAddedBreak: () => void;
   onDismissPreview: () => void;
   samplePrompt?: SamplePromptState | null;
+  isDemoMode?: boolean;
   onDismissSamplePrompt?: () => void;
+  onExitDemoToPlanner?: () => void;
+  onReplayDemo?: () => void;
   onApplySampleBudgetFallback?: () => void;
 }
 
@@ -82,7 +85,10 @@ export function ItineraryStrip({
   onRemoveAddedBreak,
   onDismissPreview,
   samplePrompt,
+  isDemoMode = false,
   onDismissSamplePrompt,
+  onExitDemoToPlanner,
+  onReplayDemo,
   onApplySampleBudgetFallback,
 }: ItineraryStripProps) {
   const activeBreakRowRef = useRef<HTMLLIElement | null>(null);
@@ -233,8 +239,8 @@ export function ItineraryStrip({
         </div>
       </div>
 
-      {/* Optional, Dismissible "Try a sample" Inline Prompt (no modal, no auto-launch, no Next buttons) */}
-      {samplePrompt && (
+      {/* Single Compact Demo Hint / Completion Bar (no modal, no auto-expand, never shrinks map) */}
+      {samplePrompt ? (
         <div
           role="status"
           data-testid="sample-guide-prompt"
@@ -250,31 +256,69 @@ export function ItineraryStrip({
           }`}
         >
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 space-y-1">
-              <p className="font-medium">
-                {samplePrompt.message}
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <p className="font-medium">{samplePrompt.message}</p>
+
+              <div className="flex flex-wrap items-center gap-1.5">
                 {samplePrompt.phase === "prompt_skip" && (
-                  <span className="ml-1.5 inline-block font-semibold text-indigo-700">
-                    ↑ Use Skip above
+                  <span className="text-[10px] font-semibold text-indigo-700">
+                    ↑ Skip above
                   </span>
                 )}
-              </p>
-              {samplePrompt.phase === "routing_failed" &&
-                onApplySampleBudgetFallback && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+
+                {samplePrompt.phase === "skip_fits" && onExitDemoToPlanner && (
+                  <button
+                    type="button"
+                    data-testid="demo-back-to-planner"
+                    onClick={onExitDemoToPlanner}
+                    className="rounded border border-emerald-600 bg-emerald-700 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-800"
+                  >
+                    Back to planner
+                  </button>
+                )}
+
+                {samplePrompt.phase !== "skip_fits" && onExitDemoToPlanner && (
+                  <button
+                    type="button"
+                    data-testid="demo-back-to-planner"
+                    onClick={onExitDemoToPlanner}
+                    className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-800 hover:bg-slate-50"
+                  >
+                    Back to planner
+                  </button>
+                )}
+
+                {(samplePrompt.phase === "skip_fits" ||
+                  samplePrompt.phase === "routing_failed" ||
+                  samplePrompt.phase === "budget_fallback") &&
+                  onReplayDemo && (
                     <button
                       type="button"
-                      data-testid="sample-budget-fallback-button"
-                      onClick={onApplySampleBudgetFallback}
-                      className="rounded border border-amber-400 bg-white px-2 py-0.5 text-[11px] font-semibold text-amber-950 hover:bg-amber-100"
+                      data-testid="demo-replay"
+                      onClick={onReplayDemo}
+                      className="rounded border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-800 hover:bg-slate-50"
                     >
-                      Set {samplePrompt.fallbackSlackMin} min Overall Slack
+                      Replay demo
                     </button>
-                    <span className="text-[10px] font-medium text-amber-900">
-                      (budget change, not a dispatch change)
-                    </span>
-                  </div>
-                )}
+                  )}
+
+                {samplePrompt.phase === "routing_failed" &&
+                  onApplySampleBudgetFallback && (
+                    <>
+                      <button
+                        type="button"
+                        data-testid="sample-budget-fallback-button"
+                        onClick={onApplySampleBudgetFallback}
+                        className="rounded border border-amber-400 bg-white px-2 py-0.5 text-[10px] font-semibold text-amber-950 hover:bg-amber-100"
+                      >
+                        Set {samplePrompt.fallbackSlackMin} min Overall Slack
+                      </button>
+                      <span className="text-[10px] font-medium text-amber-900">
+                        (budget change, not a dispatch change)
+                      </span>
+                    </>
+                  )}
+              </div>
             </div>
             {onDismissSamplePrompt && (
               <button
@@ -288,7 +332,37 @@ export function ItineraryStrip({
             )}
           </div>
         </div>
-      )}
+      ) : isDemoMode && onExitDemoToPlanner ? (
+        /* If user dismissed the hint while still in demo mode, keep Back to planner & Replay demo compactly accessible */
+        <div
+          data-testid="demo-exit-strip"
+          className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-[10px] text-slate-700"
+        >
+          <span className="font-semibold text-slate-600">
+            30-second demo active
+          </span>
+          <div className="flex items-center gap-1.5">
+            {onReplayDemo && (
+              <button
+                type="button"
+                data-testid="demo-replay"
+                onClick={onReplayDemo}
+                className="rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold text-slate-800 hover:bg-slate-50"
+              >
+                Replay demo
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="demo-back-to-planner"
+              onClick={onExitDemoToPlanner}
+              className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 font-semibold text-slate-800 hover:bg-slate-100"
+            >
+              Back to planner
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {/* Single-Line Finish-Target Slack Summary Bar (collapsed by default; ONLY Revert/Undo button) */}
       {activeDispatchEdit && (

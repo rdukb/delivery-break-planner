@@ -10,8 +10,11 @@ import {
   type RouteFetcher,
 } from "@/lib/replaceDelivery";
 import {
+  DEMO_COMPLETE_COPY,
+  DEMO_START_HINT_COPY,
   ROUTE_LOAD_FILTER_RESET,
   SAMPLE_SCENARIO_CONFIG,
+  capturePreDemoSnapshot,
   deriveProposedReplacementPreview,
   deriveProposedSkipPreview,
   deriveSamplePromptState,
@@ -21,6 +24,7 @@ import {
   getDefaultItineraryCompact,
   getItineraryDispatchControlVisibility,
   resolveFiltersForTransition,
+  type PreDemoPlannerSnapshot,
 } from "@/lib/workspaceUi";
 import { evaluateAllCandidates } from "@/lib/evaluator";
 import { formatBreakConstraintWarning } from "@/lib/timeFormatting";
@@ -307,7 +311,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
       )
     ).toBe("9 min 37 sec available (10 min minimum)");
 
-    // 3. Initial sample prompt matches exact copy
+    // 3. Initial sample prompt matches exact Start copy
     const initialPrompt = deriveSamplePromptState({
       isSampleActive: true,
       isSampleDismissed: false,
@@ -328,10 +332,11 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     });
     expect(initialPrompt?.phase).toBe("prompt_skip");
     expect(initialPrompt?.message).toBe(
-      "Dispatch canceled Stop 6. Skip it to see if your 10-minute break now fits."
+      "Dispatch canceled Stop 6. Skip it to see whether your 10-minute break fits."
     );
+    expect(initialPrompt?.message).toBe(DEMO_START_HINT_COPY);
 
-    // 4. Live routing failure keeps route intact, never claims success, and offers 15m budget fallback
+    // 4. Live routing failure keeps demo incomplete (never shows Demo complete), keeps route intact, offers fallback
     const failedPrompt = deriveSamplePromptState({
       isSampleActive: true,
       isSampleDismissed: false,
@@ -351,6 +356,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
       budgetFallbackApplied: false,
     });
     expect(failedPrompt?.phase).toBe("routing_failed");
+    expect(failedPrompt?.message).not.toContain("Demo complete");
     if (failedPrompt?.phase === "routing_failed") {
       expect(failedPrompt.fallbackSlackMin).toBe(15);
     }
@@ -374,9 +380,10 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
       budgetFallbackApplied: true,
     });
     expect(budgetFallbackPrompt?.phase).toBe("budget_fallback");
+    expect(budgetFallbackPrompt?.message).not.toContain("Demo complete");
     expect(budgetFallbackPrompt?.message).toMatch(/budget change, not a dispatch change/i);
 
-    // 5. Successful live skip of Stop 6 -> explains same break fits because driving time dropped
+    // 5. Successful live skip of Stop 6 -> renders exact Demo complete copy
     const okFetcher: RouteFetcher = vi.fn(async (waypoints) => ({
       ok: true as const,
       durationSec: 210,
@@ -411,9 +418,34 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
       budgetFallbackApplied: false,
     });
     expect(afterSkipPrompt?.phase).toBe("skip_fits");
-    expect(afterSkipPrompt?.message).toMatch(/less driving time/i);
+    expect(afterSkipPrompt?.message).toBe(
+      "Demo complete. The same Safeway stop now has about 13 minutes. Skipping Stop 6 freed up driving time."
+    );
+    expect(afterSkipPrompt?.message).toBe(DEMO_COMPLETE_COPY);
 
-    // 6. Dismissing hides prompt cleanly
+    // 6. Undo reverses only the skip and stays in demo mode (returns to Start hint)
+    const afterUndoPrompt = deriveSamplePromptState({
+      isSampleActive: true,
+      isSampleDismissed: false,
+      activeDispatchEdit: null,
+      addedBreak: {
+        placeId: safeway.place.id,
+        placeName: safeway.place.name,
+        primaryCategory: safeway.place.primaryCategory,
+        legIndex: 9,
+        addedDriveSec: safewayEval!.addedDriveSec,
+        timeLeftSec: safewayEval!.timeLeftSec,
+        fitStatus: "tight",
+        geometry: null,
+      },
+      sampleSafewayPlaceId: safeway.place.id,
+      hasSkipRoutingError: false,
+      budgetFallbackApplied: false,
+    });
+    expect(afterUndoPrompt?.phase).toBe("prompt_skip");
+    expect(afterUndoPrompt?.message).toBe(DEMO_START_HINT_COPY);
+
+    // 7. Dismissing hides prompt cleanly
     expect(
       deriveSamplePromptState({
         isSampleActive: true,
@@ -425,6 +457,75 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
         budgetFallbackApplied: false,
       })
     ).toBeNull();
+  });
+
+  it("snapshots prior planner state on demo entry, preserves it across Replay demo, and restores cleanly on Back to planner with 0 fetch calls", () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    const preDemoState: PreDemoPlannerSnapshot = {
+      activePresetId: "campbell-4-deliveries",
+      importStatus: null,
+      slackMin: 20,
+      minStopMin: 6,
+      needFilter: "coffee",
+      legFilter: 2,
+      searchQuery: "Starbucks",
+      previewTarget: null,
+      addedTarget: { placeId: "overture-place-1", legIndex: 2 },
+      activeDispatchEdit: null,
+      preEditBreakTimeLeftSec: null,
+      preEditAddedTarget: null,
+      isItineraryCompact: false,
+      isBreakdownExpanded: false,
+      replaceStopIndex: 3,
+      skipStopIndex: 2,
+    };
+
+    // Entering demo captures snapshot with 0 fetch calls
+    const captured = capturePreDemoSnapshot(preDemoState, null);
+    expect(captured).toEqual(preDemoState);
+    expect(captured).not.toBe(preDemoState); // cloned defensively
+
+    // Replaying demo while already in demo mode preserves the original pre-demo snapshot (does NOT overwrite with 10-stop demo state)
+    const demoStateMidRun: PreDemoPlannerSnapshot = {
+      activePresetId: "campbell-10-deliveries",
+      importStatus: null,
+      slackMin: 12,
+      minStopMin: 10,
+      needFilter: "all",
+      legFilter: "all",
+      searchQuery: "",
+      previewTarget: null,
+      addedTarget: { placeId: "safeway-id", legIndex: 9 },
+      activeDispatchEdit: null,
+      preEditBreakTimeLeftSec: null,
+      preEditAddedTarget: null,
+      isItineraryCompact: true,
+      isBreakdownExpanded: false,
+      replaceStopIndex: 5,
+      skipStopIndex: 6,
+    };
+    const afterReplay1 = capturePreDemoSnapshot(demoStateMidRun, captured);
+    const afterReplay2 = capturePreDemoSnapshot(demoStateMidRun, afterReplay1);
+
+    expect(afterReplay1).toBe(captured);
+    expect(afterReplay2).toBe(captured);
+    expect(afterReplay2.activePresetId).toBe("campbell-4-deliveries");
+    expect(afterReplay2.slackMin).toBe(20);
+    expect(afterReplay2.minStopMin).toBe(6);
+    expect(afterReplay2.needFilter).toBe("coffee");
+    expect(afterReplay2.legFilter).toBe(2);
+    expect(afterReplay2.searchQuery).toBe("Starbucks");
+    expect(afterReplay2.addedTarget).toEqual({
+      placeId: "overture-place-1",
+      legIndex: 2,
+    });
+
+    // Replay demo reloads Safeway on Leg 9 from cache with 0 fetch calls
+    const cache10 = loadAllRouteCaches()[SAMPLE_SCENARIO_CONFIG.presetId];
+    const replayedSafeway = findSampleSafewayCandidate(cache10);
+    expect(replayedSafeway).not.toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 

@@ -12,8 +12,8 @@
 
 1. In the header beside the title, click **Try the 30-second demo**. The app loads **10-Stop Route (Campbell / West SJ)** from cache with **Overall Slack** at **12 min**, **Min Stop** at **10 min**, and **Safeway (`1305 S Winchester Blvd`, Leg 9)** already added as **Tight** (`9 min 37 sec available (10 min minimum)` / `9m 37s left`).
 2. In **Fixed Itinerary**, click the highlighted **Skip** button.
-3. Confirm **Stop 6: Campbell Community Center** is selected and click **Apply Skip (Live)**. The same **Safeway (`1305 S Winchester Blvd`, Leg 9)** break now shows **Fits budget** with about **13 min** available.
-4. Click **Undo** in the finish-target summary bar to restore the original route and return **Safeway (`1305 S Winchester Blvd`, Leg 9)** to **Tight** (`9m 37s`).
+3. Confirm **Stop 6: Campbell Community Center** is selected and click **Apply Skip (Live)**. The same **Safeway (`1305 S Winchester Blvd`, Leg 9)** break now shows **Fits budget** with about **13 min** available, and the demo bar updates to **Demo complete** with **Back to planner** and **Replay demo**.
+4. Click **Undo** in the finish-target summary bar to reverse only the skip (restoring **Tight** at `9m 37s` while staying in the demo), **Replay demo** to restart from cache, or **Back to planner** to restore your previous route and settings.
 
 If the full route isn’t visible, click **Fit Route** to bring it back into view.
 

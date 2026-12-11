@@ -70,6 +70,64 @@ export function resolveFiltersForTransition(
   return current;
 }
 
+export interface PreDemoImportBannerSnapshot {
+  readonly fileName: string;
+  readonly routeName: string;
+  readonly statusMessage: string;
+}
+
+export interface PreDemoPlannerSnapshot {
+  readonly activePresetId: PresetId;
+  readonly importStatus: PreDemoImportBannerSnapshot | null;
+  readonly slackMin: number;
+  readonly minStopMin: number;
+  readonly needFilter: BreakNeed;
+  readonly legFilter: LegFilter;
+  readonly searchQuery: string;
+  readonly previewTarget: {
+    readonly placeId: string;
+    readonly overrideLegIndex: LegIndex | null;
+  } | null;
+  readonly addedTarget: {
+    readonly placeId: string;
+    readonly legIndex: LegIndex;
+  } | null;
+  readonly activeDispatchEdit: ActiveDispatchEdit | null;
+  readonly preEditBreakTimeLeftSec: number | null;
+  readonly preEditAddedTarget: {
+    readonly placeId: string;
+    readonly legIndex: LegIndex;
+  } | null;
+  readonly isItineraryCompact: boolean;
+  readonly isBreakdownExpanded: boolean;
+  readonly replaceStopIndex: number;
+  readonly skipStopIndex: number;
+}
+
+/**
+ * Captures the user's pre-demo planner state when entering demo mode.
+ * If a snapshot already exists (e.g. clicking "Replay demo" while already in the demo),
+ * preserves the original snapshot so "Back to planner" always returns to what the user
+ * had before starting the demo.
+ */
+export function capturePreDemoSnapshot(
+  current: PreDemoPlannerSnapshot,
+  existingSnapshot: PreDemoPlannerSnapshot | null
+): PreDemoPlannerSnapshot {
+  if (existingSnapshot) {
+    return existingSnapshot;
+  }
+  return {
+    ...current,
+    importStatus: current.importStatus ? { ...current.importStatus } : null,
+    previewTarget: current.previewTarget ? { ...current.previewTarget } : null,
+    addedTarget: current.addedTarget ? { ...current.addedTarget } : null,
+    preEditAddedTarget: current.preEditAddedTarget
+      ? { ...current.preEditAddedTarget }
+      : null,
+  };
+}
+
 export type SamplePromptState =
   | {
       phase: "prompt_skip";
@@ -88,6 +146,12 @@ export type SamplePromptState =
       phase: "budget_fallback";
       message: string;
     };
+
+export const DEMO_START_HINT_COPY =
+  "Dispatch canceled Stop 6. Skip it to see whether your 10-minute break fits." as const;
+
+export const DEMO_COMPLETE_COPY =
+  "Demo complete. The same Safeway stop now has about 13 minutes. Skipping Stop 6 freed up driving time." as const;
 
 /**
  * Finds the cached Safeway at 1305 S Winchester Blvd (Leg 9) in the 10-stop route.
@@ -109,9 +173,10 @@ export function findSampleSafewayCandidate(
 }
 
 /**
- * Pure state machine for the optional, dismissible "Try a sample" inline prompt.
+ * Pure state machine for the optional, dismissible 30-second demo inline prompt.
  * - Returns null on normal load (never auto-launches) or once dismissed.
- * - Never simulates a skip or claims success if live routing fails.
+ * - Never simulates a skip or marks the demo complete if live routing fails.
+ * - Reversing the skip via Undo returns cleanly to prompt_skip (stays in demo mode).
  */
 export function deriveSamplePromptState(params: {
   isSampleActive: boolean;
@@ -136,12 +201,12 @@ export function deriveSamplePromptState(params: {
     return null;
   }
 
-  // If live Skip failed, keep route intact, never claim success, and offer 15m budget fallback
+  // If live Skip failed, keep route intact, never claim completion, and offer Retry/Replay/Back/15m fallback
   if (hasSkipRoutingError && !activeDispatchEdit) {
     return {
       phase: "routing_failed",
       message:
-        "Live routing failed, so your route wasn’t changed. You can still test a larger budget instead:",
+        "Live routing failed, so your demo route wasn’t changed. Retry Skip, replay, or return to the planner.",
       fallbackSlackMin: SAMPLE_SCENARIO_CONFIG.fallbackSlackMin,
     };
   }
@@ -152,16 +217,16 @@ export function deriveSamplePromptState(params: {
     addedBreak.placeId === sampleSafewayPlaceId &&
     addedBreak.legIndex === SAMPLE_SCENARIO_CONFIG.safewayLegIndex;
 
-  // After a real live skip succeeds and the same Safeway break now fits
+  // After a real live skip of Stop 6 succeeds and the same Safeway break now fits
   if (
     activeDispatchEdit?.kind === "skip" &&
+    activeDispatchEdit.skippedStopIndex === SAMPLE_SCENARIO_CONFIG.skipStopIndex &&
     isSameSafewayBreak &&
     addedBreak.fitStatus === "fits"
   ) {
     return {
       phase: "skip_fits",
-      message:
-        "The same Safeway break now fits because skipping Stop 6 makes the route take less driving time against your original finish target.",
+      message: DEMO_COMPLETE_COPY,
     };
   }
 
@@ -176,8 +241,7 @@ export function deriveSamplePromptState(params: {
 
   return {
     phase: "prompt_skip",
-    message:
-      "Dispatch canceled Stop 6. Skip it to see if your 10-minute break now fits.",
+    message: DEMO_START_HINT_COPY,
   };
 }
 

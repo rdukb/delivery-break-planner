@@ -33,6 +33,7 @@ import {
 import {
   ROUTE_LOAD_FILTER_RESET,
   SAMPLE_SCENARIO_CONFIG,
+  capturePreDemoSnapshot,
   deriveProposedReplacementPreview,
   deriveProposedSkipPreview,
   deriveSamplePromptState,
@@ -40,6 +41,7 @@ import {
   formatCurrentEditSummary,
   getDefaultBreakdownExpanded,
   getDefaultItineraryCompact,
+  type PreDemoPlannerSnapshot,
 } from "@/lib/workspaceUi";
 import {
   HeaderBar,
@@ -163,7 +165,7 @@ export function BreakPlannerWorkspace({
   // Screen-reader polite status announcement
   const [announcement, setAnnouncement] = useState<string>("");
 
-  // Optional "Try a sample" inline prompt state (never auto-launched; fully dismissible)
+  // Optional 30-second demo state + pre-demo planner snapshot (never auto-launched; 0-call exit/replay)
   const [isSampleActive, setIsSampleActive] = useState<boolean>(false);
   const [isSampleDismissed, setIsSampleDismissed] = useState<boolean>(false);
   const [sampleSafewayPlaceId, setSampleSafewayPlaceId] = useState<
@@ -171,6 +173,8 @@ export function BreakPlannerWorkspace({
   >(null);
   const [sampleBudgetFallbackApplied, setSampleBudgetFallbackApplied] =
     useState<boolean>(false);
+  const [preDemoSnapshot, setPreDemoSnapshot] =
+    useState<PreDemoPlannerSnapshot | null>(null);
 
   // Effective route (baseline cached preset, OR spliced with live Replace, OR bridged with live Skip)
   const effectiveRoute = useMemo(() => {
@@ -255,15 +259,38 @@ export function BreakPlannerWorkspace({
     setIsSampleDismissed(false);
     setSampleSafewayPlaceId(null);
     setSampleBudgetFallbackApplied(false);
+    setPreDemoSnapshot(null);
     setIsItineraryCompact(
       getDefaultItineraryCompact(presets[nextPresetId].legs.length)
     );
     setIsBreakdownExpanded(getDefaultBreakdownExpanded());
   };
 
-  // Optional "Try a sample": loads cached 10-stop route (0 OSRM calls), 12m slack, 10m min stop,
-  // and pre-adds Safeway at 1305 S Winchester Blvd on Leg 9 (Tight · 9m 37s left).
-  const handleTrySample = () => {
+  // Loads the 30-second demo cleanly from the offline cache (0 OSRM calls),
+  // preserving the original pre-demo snapshot across replays.
+  const launchOrReplayDemo = (isReplay: boolean) => {
+    const preservedSnapshot = capturePreDemoSnapshot(
+      {
+        activePresetId,
+        importStatus,
+        slackMin,
+        minStopMin,
+        needFilter,
+        legFilter,
+        searchQuery,
+        previewTarget,
+        addedTarget,
+        activeDispatchEdit,
+        preEditBreakTimeLeftSec,
+        preEditAddedTarget,
+        isItineraryCompact,
+        isBreakdownExpanded,
+        replaceStopIndex,
+        skipStopIndex,
+      },
+      isSampleActive ? preDemoSnapshot : null
+    );
+
     const samplePresetId = SAMPLE_SCENARIO_CONFIG.presetId;
     const sampleCache = presets[samplePresetId];
     const safeway = findSampleSafewayCandidate(sampleCache);
@@ -274,6 +301,7 @@ export function BreakPlannerWorkspace({
     setImportError(null);
     resetRouteInteractionState(samplePresetId);
 
+    setPreDemoSnapshot(preservedSnapshot);
     setSlackMin(SAMPLE_SCENARIO_CONFIG.slackMin);
     setMinStopMin(SAMPLE_SCENARIO_CONFIG.minStopMin);
     setSkipStopIndex(SAMPLE_SCENARIO_CONFIG.skipStopIndex);
@@ -290,8 +318,61 @@ export function BreakPlannerWorkspace({
     setIsSampleDismissed(false);
     setSampleBudgetFallbackApplied(false);
     setAnnouncement(
-      "Loaded 10-Stop sample from offline cache: 12 min Overall Slack, 10 min Min Stop, with Safeway (1305 S Winchester Blvd, Leg 9) added as Tight (9 min 37 sec available). Use Skip in Fixed Itinerary to skip Stop 6."
+      isReplay
+        ? "Replayed 30-second demo from offline cache (0 OSRM calls): Safeway (1305 S Winchester Blvd, Leg 9) is Tight at 9 min 37 sec."
+        : "Loaded 30-second demo from offline cache (0 OSRM calls): 12 min Overall Slack, 10 min Min Stop, with Safeway (1305 S Winchester Blvd, Leg 9) added as Tight (9 min 37 sec available). Use Skip in Fixed Itinerary to skip Stop 6."
     );
+  };
+
+  const handleTrySample = () => launchOrReplayDemo(false);
+  const handleReplayDemo = () => launchOrReplayDemo(true);
+
+  // Instant 0-OSRM exit from demo mode back to the exact pre-demo planner snapshot
+  const handleExitDemoToPlanner = () => {
+    const snap = preDemoSnapshot;
+    setActiveDispatchPanel("none");
+    setDispatchEditError(null);
+    setImportError(null);
+    setCandidateCheckError(null);
+    setIsSampleActive(false);
+    setIsSampleDismissed(false);
+    setSampleSafewayPlaceId(null);
+    setSampleBudgetFallbackApplied(false);
+    setPreDemoSnapshot(null);
+
+    if (snap) {
+      setActivePresetId(snap.activePresetId);
+      setImportStatus(snap.importStatus ? { ...snap.importStatus } : null);
+      setSlackMin(snap.slackMin);
+      setMinStopMin(snap.minStopMin);
+      setNeedFilter(snap.needFilter);
+      setLegFilter(snap.legFilter);
+      setSearchQuery(snap.searchQuery);
+      setPreviewTarget(snap.previewTarget ? { ...snap.previewTarget } : null);
+      setAddedTarget(snap.addedTarget ? { ...snap.addedTarget } : null);
+      setActiveDispatchEdit(snap.activeDispatchEdit);
+      setPreEditBreakTimeLeftSec(snap.preEditBreakTimeLeftSec);
+      setPreEditAddedTarget(
+        snap.preEditAddedTarget ? { ...snap.preEditAddedTarget } : null
+      );
+      setIsItineraryCompact(snap.isItineraryCompact);
+      setIsBreakdownExpanded(snap.isBreakdownExpanded);
+      setReplaceStopIndex(snap.replaceStopIndex);
+      setSkipStopIndex(snap.skipStopIndex);
+      setRouteSessionVersion((v) => v + 1);
+      setAnnouncement(
+        "Exited 30-second demo and restored your previous planner route and settings (0 OSRM calls)."
+      );
+      return;
+    }
+
+    setActivePresetId(defaultPresetId);
+    setImportStatus(null);
+    setSlackMin(15);
+    setMinStopMin(8);
+    resetRouteInteractionState(defaultPresetId);
+    setRouteSessionVersion((v) => v + 1);
+    setAnnouncement("Exited 30-second demo and returned to planner.");
   };
 
   const handleApplySampleBudgetFallback = () => {
@@ -855,6 +936,7 @@ export function BreakPlannerWorkspace({
     setPreEditBreakTimeLeftSec(null);
     setPreEditAddedTarget(null);
     setIsSampleActive(false);
+    setPreDemoSnapshot(null);
   };
 
   const samplePrompt = useMemo(
@@ -1004,7 +1086,10 @@ export function BreakPlannerWorkspace({
             onRemoveAddedBreak={handleRemoveAddedBreak}
             onDismissPreview={() => setPreviewTarget(null)}
             samplePrompt={samplePrompt}
+            isDemoMode={isSampleActive}
             onDismissSamplePrompt={() => setIsSampleDismissed(true)}
+            onExitDemoToPlanner={handleExitDemoToPlanner}
+            onReplayDemo={handleReplayDemo}
             onApplySampleBudgetFallback={handleApplySampleBudgetFallback}
           />
 
