@@ -10,6 +10,7 @@ import {
   type RouteFetcher,
 } from "@/lib/replaceDelivery";
 import {
+  ROUTE_LOAD_FILTER_RESET,
   SAMPLE_SCENARIO_CONFIG,
   deriveProposedReplacementPreview,
   deriveProposedSkipPreview,
@@ -19,6 +20,7 @@ import {
   getDefaultBreakdownExpanded,
   getDefaultItineraryCompact,
   getItineraryDispatchControlVisibility,
+  resolveFiltersForTransition,
 } from "@/lib/workspaceUi";
 import { evaluateAllCandidates } from "@/lib/evaluator";
 import { formatBreakConstraintWarning } from "@/lib/timeFormatting";
@@ -423,5 +425,137 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
         budgetFallbackApplied: false,
       })
     ).toBeNull();
+  });
+});
+
+describe("Candidate filter reset on route load vs. preservation across dispatch edits", () => {
+  const EXAMPLES_DIR = path.resolve(process.cwd(), "public/examples");
+
+  it("resets search, category, and leg filters on route load so stale filters never hide candidates on imported or switched routes", () => {
+    const staleFilters = {
+      needFilter: "quick_food" as const,
+      legFilter: 2 as const,
+      searchQuery: "Safeway",
+    };
+
+    const reset = resolveFiltersForTransition(staleFilters, {
+      kind: "route_load",
+    });
+    expect(reset).toEqual(ROUTE_LOAD_FILTER_RESET);
+    expect(reset).toEqual({
+      needFilter: "all",
+      legFilter: "all",
+      searchQuery: "",
+    });
+
+    const caches = loadAllRouteCaches();
+
+    // 12-stop No Good Fit: stale "Safeway" search hides all 17 candidates; reset restores all 17 (0 fits)
+    const raw12 = fs.readFileSync(
+      path.join(EXAMPLES_DIR, "campbell-12-stop-no-good-fit.json"),
+      "utf8"
+    );
+    const imported12 = validateAndMatchImportedRoute(raw12, caches);
+    expect(imported12.ok).toBe(true);
+    if (!imported12.ok) return;
+
+    const stale12 = evaluateAllCandidates(
+      imported12.cache.candidates,
+      imported12.cache.baselineLegs,
+      imported12.cache.legs,
+      {
+        slackBudgetSec: imported12.route.defaults.slackMinutes * 60,
+        minStopSec: imported12.route.defaults.minStopMinutes * 60,
+        ...staleFilters,
+      }
+    );
+    expect(stale12).toHaveLength(0);
+
+    const fresh12 = evaluateAllCandidates(
+      imported12.cache.candidates,
+      imported12.cache.baselineLegs,
+      imported12.cache.legs,
+      {
+        slackBudgetSec: imported12.route.defaults.slackMinutes * 60,
+        minStopSec: imported12.route.defaults.minStopMinutes * 60,
+        ...reset,
+      }
+    );
+    expect(fresh12).toHaveLength(17);
+    expect(fresh12.filter((c) => c.fitStatus === "fits")).toHaveLength(0);
+
+    // 8-stop Easy Choice: stale Quick Food filter undercounts; reset restores all 21 Fits budget
+    const raw8 = fs.readFileSync(
+      path.join(EXAMPLES_DIR, "campbell-8-stop-easy-choice.json"),
+      "utf8"
+    );
+    const imported8 = validateAndMatchImportedRoute(raw8, caches);
+    expect(imported8.ok).toBe(true);
+    if (!imported8.ok) return;
+
+    const stale8 = evaluateAllCandidates(
+      imported8.cache.candidates,
+      imported8.cache.baselineLegs,
+      imported8.cache.legs,
+      {
+        slackBudgetSec: imported8.route.defaults.slackMinutes * 60,
+        minStopSec: imported8.route.defaults.minStopMinutes * 60,
+        needFilter: "quick_food",
+        legFilter: "all",
+        searchQuery: "",
+      }
+    );
+    expect(stale8.filter((c) => c.fitStatus === "fits").length).toBeLessThan(21);
+
+    const fresh8 = evaluateAllCandidates(
+      imported8.cache.candidates,
+      imported8.cache.baselineLegs,
+      imported8.cache.legs,
+      {
+        slackBudgetSec: imported8.route.defaults.slackMinutes * 60,
+        minStopSec: imported8.route.defaults.minStopMinutes * 60,
+        ...reset,
+      }
+    );
+    expect(fresh8.filter((c) => c.fitStatus === "fits")).toHaveLength(21);
+  });
+
+  it("preserves active search, category, and leg filters across Replace, Skip, and Undo", () => {
+    const active = {
+      needFilter: "coffee" as const,
+      legFilter: 9 as const,
+      searchQuery: "Starbucks",
+    };
+
+    // Replace preserves all filters unchanged
+    expect(resolveFiltersForTransition(active, { kind: "replace" })).toEqual(
+      active
+    );
+
+    // Skip on Stop 6 (bridging removed Leg 7 onto Leg 6) preserves search, category, and unchanged Leg 9
+    expect(
+      resolveFiltersForTransition(active, {
+        kind: "skip",
+        removedLegKPlus1: 7,
+        bridgedLegIndex: 6,
+      })
+    ).toEqual(active);
+
+    // Skip remaps ONLY if legFilter pointed to removed legK+1, still preserving search and category
+    expect(
+      resolveFiltersForTransition(
+        { needFilter: "coffee", legFilter: 7, searchQuery: "Starbucks" },
+        { kind: "skip", removedLegKPlus1: 7, bridgedLegIndex: 6 }
+      )
+    ).toEqual({
+      needFilter: "coffee",
+      legFilter: 6,
+      searchQuery: "Starbucks",
+    });
+
+    // Undo preserves all active filters unchanged
+    expect(resolveFiltersForTransition(active, { kind: "undo" })).toEqual(
+      active
+    );
   });
 });

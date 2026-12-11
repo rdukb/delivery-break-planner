@@ -1,7 +1,9 @@
 import type {
   BreakInsertionSelection,
+  BreakNeed,
   CachedCandidateEntry,
   FixedStop,
+  LegFilter,
   LegIndex,
   PresetId,
   RouteCachePayload,
@@ -23,6 +25,50 @@ export const SAMPLE_SCENARIO_CONFIG = {
   skipStopIndex: 6,
   fallbackSlackMin: 15,
 } as const;
+
+export interface CandidateFilterState {
+  readonly needFilter: BreakNeed;
+  readonly legFilter: LegFilter;
+  readonly searchQuery: string;
+}
+
+/**
+ * Filter state applied ONLY when loading a new route (preset switch, JSON import,
+ * or starting the 30-second demo) so stale filters from a previous route never hide
+ * valid candidates. Skip, Replace, and Undo intentionally preserve active filters.
+ */
+export const ROUTE_LOAD_FILTER_RESET: CandidateFilterState = {
+  needFilter: "all",
+  legFilter: "all",
+  searchQuery: "",
+};
+
+/**
+ * Pure helper computing the next candidate filter state for route loads vs.
+ * in-place dispatch edits (Skip, Replace, Undo).
+ */
+export function resolveFiltersForTransition(
+  current: CandidateFilterState,
+  transition:
+    | { kind: "route_load" }
+    | { kind: "replace" }
+    | { kind: "undo" }
+    | { kind: "skip"; removedLegKPlus1: LegIndex; bridgedLegIndex: LegIndex }
+): CandidateFilterState {
+  if (transition.kind === "route_load") {
+    return { ...ROUTE_LOAD_FILTER_RESET };
+  }
+  if (
+    transition.kind === "skip" &&
+    current.legFilter === transition.removedLegKPlus1
+  ) {
+    return {
+      ...current,
+      legFilter: transition.bridgedLegIndex,
+    };
+  }
+  return current;
+}
 
 export type SamplePromptState =
   | {

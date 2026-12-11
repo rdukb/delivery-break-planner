@@ -203,7 +203,7 @@ export function ItineraryStrip({
                   activeDispatchPanel === "skip"
                     ? "border-indigo-500 bg-indigo-600 text-white"
                     : samplePrompt?.phase === "prompt_skip"
-                      ? "border-indigo-500 bg-indigo-50 text-indigo-900 ring-2 ring-indigo-500/70 ring-offset-1 hover:bg-indigo-100"
+                      ? "border-indigo-600 bg-indigo-600 text-white shadow-xs ring-2 ring-indigo-300 ring-offset-1 hover:bg-indigo-700"
                       : "border-indigo-300 bg-white text-indigo-800 hover:bg-indigo-50"
                 }`}
               >
