@@ -206,8 +206,9 @@ export function ReplaceDeliveryPanel({
                 <label
                   key={landmark.id}
                   ref={isDemoTargetLandmark ? demoLandmarkLabelRef : undefined}
+                  data-testid={`replace-landmark-${landmark.id}`}
                   data-demo-next={
-                    isDemoTargetLandmark ? "landmark_sjcc" : undefined
+                    isDemoTargetLandmark ? "landmark_campbell_park" : undefined
                   }
                   className={`flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors ${
                     isDemoTargetLandmark

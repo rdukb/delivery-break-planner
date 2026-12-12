@@ -275,7 +275,6 @@ export function ItineraryStrip({
                 }`}
               >
                 <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
-                {demoHighlightUndoRevert ? "Next: " : ""}
                 {activeDispatchEdit.kind === "skip" ? "Undo" : "Revert"}
               </button>
             </div>

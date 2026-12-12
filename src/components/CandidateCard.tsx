@@ -120,21 +120,6 @@ export function CandidateCard({
           : ""
       }`}
     >
-      {demoHighlightAction && (
-        <div
-          data-testid="demo-card-callout"
-          className="mb-2 flex items-center justify-between gap-2 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-950"
-        >
-          <span>
-            {demoHighlightAction === "preview"
-              ? "Guide step 1: Preview Safeway on Leg 9"
-              : "Next: Add Safeway to see how a tight break fits"}
-          </span>
-          <span className="shrink-0 rounded bg-indigo-600 px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wider text-white">
-            Next
-          </span>
-        </div>
-      )}
       {/* Top Row: Clickable title area + Fit Badge */}
       <div className="flex items-start justify-between gap-2">
         <button

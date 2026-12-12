@@ -59,6 +59,7 @@ import {
   HeaderBar,
   type ImportedRouteBannerState,
 } from "@/components/HeaderBar";
+import { DemoSpotlightOverlay } from "@/components/DemoSpotlightOverlay";
 import { ItineraryStrip } from "@/components/ItineraryStrip";
 import { ReplaceDeliveryPanel } from "@/components/ReplaceDeliveryPanel";
 import { CandidateCard } from "@/components/CandidateCard";
@@ -372,7 +373,7 @@ export function BreakPlannerWorkspace({
     if (!isSampleActive || demoScrollSafewaySeq === 0) return;
     const raf = requestAnimationFrame(() => {
       safewayCardRef.current?.scrollIntoView({
-        behavior: "smooth",
+        behavior: "instant",
         block: "center",
       });
     });
@@ -1242,7 +1243,7 @@ export function BreakPlannerWorkspace({
     ]
   );
 
-  const isStop6Spotlight = Boolean(guidedDemo?.usesInlineCallout);
+  const isInlineSpotlight = Boolean(guidedDemo?.usesInlineCallout);
 
   const demoHighlightStopIndex =
     guidedDemo?.targetControl === "stop6_select"
@@ -1250,8 +1251,8 @@ export function BreakPlannerWorkspace({
       : guidedDemo?.targetControl === "stop5_select"
         ? SAMPLE_SCENARIO_CONFIG.replaceStopIndex
         : null;
-  // Do NOT highlight the itinerary at the same time during the Stop 6 map spotlight handoff
-  const itineraryDemoHighlightStopIndex = isStop6Spotlight
+  // Never highlight the itinerary simultaneously while a map pin spotlight is active (itinerary stays keyboard-usable)
+  const itineraryDemoHighlightStopIndex = isInlineSpotlight
     ? null
     : demoHighlightStopIndex;
   const demoHighlightStopTone: "amber" | "indigo" =
@@ -1370,7 +1371,6 @@ export function BreakPlannerWorkspace({
         onRemoveAddedBreak={handleRemoveAddedBreak}
         activeDispatchEdit={activeDispatchEdit}
         isDemoMode={isSampleActive}
-        isSpotlightDimmed={isStop6Spotlight}
       />
 
       {importError && (
@@ -1418,15 +1418,10 @@ export function BreakPlannerWorkspace({
 
       {/* Main Split Workspace — viewport-locked on desktop (no outer page scrolling) */}
       <main className="flex flex-1 min-h-0 flex-col lg:flex-row overflow-hidden">
-        {/* Left Decision Rail (~436px on desktop): dimmed softly during Stop 6 spotlight while staying keyboard-accessible */}
+        {/* Left Decision Rail (~436px on desktop) */}
         <aside
           aria-label="Break decision rail"
-          data-demo-dimmed={isStop6Spotlight ? "true" : undefined}
-          className={`flex w-full lg:w-[436px] shrink-0 flex-col h-full min-h-0 overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-200 bg-white max-h-[55vh] lg:max-h-none transition-opacity duration-200 ${
-            isStop6Spotlight
-              ? "opacity-35 hover:opacity-80 [&:has(:focus-visible)]:opacity-100"
-              : ""
-          }`}
+          className="flex w-full lg:w-[436px] shrink-0 flex-col h-full min-h-0 overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-200 bg-white max-h-[55vh] lg:max-h-none"
         >
           {/* Fixed-Order Itinerary Strip */}
           <ItineraryStrip
@@ -1488,7 +1483,7 @@ export function BreakPlannerWorkspace({
               focusRequestId={replacePanelFocusRequestId}
               errorFocusRequestId={replaceErrorFocusRequestId}
               demoHighlightLandmarkId={
-                guidedDemo?.targetControl === "landmark_sjcc"
+                guidedDemo?.targetControl === "landmark_campbell_park"
                   ? SAMPLE_SCENARIO_CONFIG.replaceLandmarkId
                   : null
               }
@@ -1719,16 +1714,8 @@ export function BreakPlannerWorkspace({
                     isDemoSafeway &&
                     guidedDemo?.targetControl === "safeway_preview"
                       ? ("preview" as const)
-                      : isDemoSafeway &&
-                          guidedDemo?.targetControl === "safeway_add"
-                        ? ("add" as const)
-                        : null;
-                  const isDimmedForDemo =
-                    Boolean(
-                      guidedDemo &&
-                        (guidedDemo.targetControl === "safeway_preview" ||
-                          guidedDemo.targetControl === "safeway_add")
-                    ) && !isDemoSafeway;
+                      : null;
+                  const isDimmedForDemo = false;
                   return (
                     <CandidateCard
                       key={candidate.place.id}
@@ -1838,6 +1825,9 @@ export function BreakPlannerWorkspace({
           onRemoveAddedBreak={handleRemoveAddedBreak}
         />
       </main>
+
+      {/* Unified Driver.js-style spotlight + single short callout across all real demo actions (Preview -> Revert) */}
+      {isSampleActive && <DemoSpotlightOverlay guidedDemo={guidedDemo} />}
     </div>
   );
 }

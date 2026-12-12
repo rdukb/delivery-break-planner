@@ -454,7 +454,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch1Preview?.progressLabel).toBe("1 of 3");
     expect(ch1Preview?.stepId).toBe("ch1_preview_safeway");
     expect(ch1Preview?.targetControl).toBe("safeway_preview");
-    expect(ch1Preview?.usesInlineCallout).toBe(false);
+    expect(ch1Preview?.usesInlineCallout).toBe(true);
 
     const ch1Add = deriveGuidedDemoState({
       ...baseArgs,
@@ -464,7 +464,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch1Add?.progressLabel).toBe("1 of 3");
     expect(ch1Add?.stepId).toBe("ch1_add_safeway");
     expect(ch1Add?.targetControl).toBe("safeway_add");
-    expect(ch1Add?.usesInlineCallout).toBe(false);
+    expect(ch1Add?.usesInlineCallout).toBe(true);
     expect(ch1Add?.message).toContain("9 min 37 sec");
 
     // --- CHAPTER 2: Skip Stop 6 & Undo (spotlight handoff) ---
@@ -518,7 +518,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch2Failed?.usesInlineCallout).toBe(false);
     expect(ch2Failed?.stage).toBe("ch2_skip_and_undo");
 
-    // Successful Skip of Stop 6 guides to Undo with calculated ~13 minutes
+    // Successful Skip of Stop 6 moves spotlight directly to real Undo button with calculated ~13 minutes
     const okFetcher: RouteFetcher = vi.fn(async (waypoints) => ({
       ok: true as const,
       durationSec: 210,
@@ -547,11 +547,17 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch2Undo?.progressLabel).toBe("2 of 3");
     expect(ch2Undo?.stepId).toBe("ch2_undo_skip");
     expect(ch2Undo?.targetControl).toBe("dispatch_undo");
-    expect(ch2Undo?.usesInlineCallout).toBe(false);
+    expect(ch2Undo?.usesInlineCallout).toBe(true);
     expect(ch2Undo?.message).toContain("about 13 minutes");
     expect(ch2Undo?.stage).not.toBe("complete");
 
-    // --- CHAPTER 3: Replace Stop 5 with San Jose City College & Revert ---
+    // --- CHAPTER 3: Replace Stop 5 with Campbell Park (already selected by default) & Revert ---
+    expect(SAMPLE_SCENARIO_CONFIG.replaceLandmarkId).toBe(
+      "uncached-campbell-park"
+    );
+    expect(SAMPLE_SCENARIO_CONFIG.replaceLandmarkName).toBe("Campbell Park");
+    expect(UNCACHED_REPLACEMENT_LANDMARKS[0].id).toBe("uncached-campbell-park");
+
     const ch3Select = deriveGuidedDemoState({
       ...baseArgs,
       stage: "ch3_replace_and_revert",
@@ -560,7 +566,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch3Select?.progressLabel).toBe("3 of 3");
     expect(ch3Select?.stepId).toBe("ch3_select_stop5");
     expect(ch3Select?.targetControl).toBe("stop5_select");
-    expect(ch3Select?.usesInlineCallout).toBe(false);
+    expect(ch3Select?.usesInlineCallout).toBe(true);
     expect(ch3Select?.message).toContain("Stop 6 is back");
 
     const ch3ClickReplace = deriveGuidedDemoState({
@@ -571,19 +577,11 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     });
     expect(ch3ClickReplace?.stepId).toBe("ch3_click_replace");
     expect(ch3ClickReplace?.targetControl).toBe("stop5_replace");
+    expect(ch3ClickReplace?.usesInlineCallout).toBe(true);
+    expect(ch3ClickReplace?.message).toContain("Campbell Park");
 
+    // If user switches away from Campbell Park, prompt to re-select Campbell Park
     const ch3ChooseLandmark = deriveGuidedDemoState({
-      ...baseArgs,
-      stage: "ch3_replace_and_revert",
-      addedBreak: safewayBreak,
-      activeDispatchPanel: "replace",
-      replaceStopIndex: 5,
-      selectedLandmarkId: "uncached-campbell-park",
-    });
-    expect(ch3ChooseLandmark?.stepId).toBe("ch3_choose_landmark");
-    expect(ch3ChooseLandmark?.targetControl).toBe("landmark_sjcc");
-
-    const ch3ApplyReplace = deriveGuidedDemoState({
       ...baseArgs,
       stage: "ch3_replace_and_revert",
       addedBreak: safewayBreak,
@@ -591,44 +589,64 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
       replaceStopIndex: 5,
       selectedLandmarkId: "uncached-sjcc",
     });
+    expect(ch3ChooseLandmark?.stepId).toBe("ch3_choose_landmark");
+    expect(ch3ChooseLandmark?.targetControl).toBe("landmark_campbell_park");
+    expect(ch3ChooseLandmark?.usesInlineCallout).toBe(true);
+    expect(ch3ChooseLandmark?.message).toContain("Campbell Park");
+
+    // With default Campbell Park selected, immediately guide to Apply Replacement
+    const ch3ApplyReplace = deriveGuidedDemoState({
+      ...baseArgs,
+      stage: "ch3_replace_and_revert",
+      addedBreak: safewayBreak,
+      activeDispatchPanel: "replace",
+      replaceStopIndex: 5,
+      selectedLandmarkId: "uncached-campbell-park",
+    });
     expect(ch3ApplyReplace?.stepId).toBe("ch3_apply_replace");
     expect(ch3ApplyReplace?.targetControl).toBe("replace_apply");
+    expect(ch3ApplyReplace?.usesInlineCallout).toBe(true);
+    expect(ch3ApplyReplace?.message).toContain("Campbell Park");
 
-    const sjcc = UNCACHED_REPLACEMENT_LANDMARKS.find(
-      (l) => l.id === "uncached-sjcc"
+    const campbellPark = UNCACHED_REPLACEMENT_LANDMARKS.find(
+      (l) => l.id === "uncached-campbell-park"
     )!;
     const slowFetcher: RouteFetcher = vi.fn(async (waypoints) => ({
       ok: true as const,
-      durationSec: 573,
-      distanceMeters: 4200,
+      durationSec: 450,
+      distanceMeters: 3100,
       geometry: { type: "LineString" as const, coordinates: [...waypoints] },
     }));
     const replaceRes = await executeReplaceDelivery({
       stops: cache10.stops,
       baselineLegs: cache10.baselineLegs,
       stopIndex: 5,
-      replacementLandmark: sjcc,
+      replacementLandmark: campbellPark,
       routeFetcher: slowFetcher,
     });
     expect(replaceRes.ok).toBe(true);
     if (!replaceRes.ok) return;
 
+    // Applying Campbell Park advances straight to Revert (NOT off-script / retry)
     const ch3Revert = deriveGuidedDemoState({
       ...baseArgs,
       stage: "ch3_replace_and_revert",
       activeDispatchEdit: { kind: "replace", ...replaceRes.replacement },
       addedBreak: {
         ...safewayBreak,
-        timeLeftSec: -258,
-        fitStatus: "over_budget",
+        timeLeftSec: 245,
+        fitStatus: "tight",
       },
       preEditBreakTimeLeftSec: 577,
     });
     expect(ch3Revert?.progressLabel).toBe("3 of 3");
     expect(ch3Revert?.stepId).toBe("ch3_revert_replace");
     expect(ch3Revert?.targetControl).toBe("dispatch_revert");
+    expect(ch3Revert?.usesInlineCallout).toBe(true);
+    expect(ch3Revert?.isOffScript).toBe(false);
+    expect(ch3Revert?.message).toContain("Campbell Park");
     expect(ch3Revert?.message).toContain("9 min 37 sec");
-    expect(ch3Revert?.message).toContain("Over by 4 min");
+    expect(ch3Revert?.message).toContain("4 min");
     expect(ch3Revert?.message).toContain("Revert");
 
     // --- COMPLETE (only after Revert succeeds) ---
@@ -639,6 +657,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     });
     expect(completed?.progressLabel).toBe("Complete");
     expect(completed?.stepId).toBe("complete");
+    expect(completed?.usesInlineCallout).toBe(false);
     expect(completed?.message).toBe(GUIDED_DEMO_COMPLETE_COPY);
 
     // --- OFF-SCRIPT RECOVERY (e.g. removing Safeway during Ch 2 never exits or advances) ---
@@ -649,6 +668,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     });
     expect(removedMidDemo?.stepId).toBe("off_script");
     expect(removedMidDemo?.isOffScript).toBe(true);
+    expect(removedMidDemo?.usesInlineCallout).toBe(false);
     expect(removedMidDemo?.stage).toBe("ch2_skip_and_undo");
   });
 

@@ -37,8 +37,8 @@ export const SAMPLE_SCENARIO_CONFIG = {
   safewayLegIndex: 9 as LegIndex,
   skipStopIndex: 6,
   replaceStopIndex: 5,
-  replaceLandmarkId: "uncached-sjcc",
-  replaceLandmarkName: "San Jose City College",
+  replaceLandmarkId: "uncached-campbell-park",
+  replaceLandmarkName: "Campbell Park",
   fallbackSlackMin: 15,
 } as const;
 
@@ -175,7 +175,7 @@ export type GuidedDemoControlTarget =
   | "dispatch_undo"
   | "stop5_select"
   | "stop5_replace"
-  | "landmark_sjcc"
+  | "landmark_campbell_park"
   | "replace_apply"
   | "dispatch_revert"
   | null;
@@ -235,7 +235,7 @@ export function formatGuidedCh2AfterSkipCopy(
     timeLeftSec !== null && Number.isFinite(timeLeftSec)
       ? Math.max(1, Math.round(timeLeftSec / 60))
       : 13;
-  return `Skipping Stop 6 freed up driving time — Safeway now has about ${approxMin} ${approxMin === 1 ? "minute" : "minutes"} available (Fits budget). Click Undo to bring Stop 6 back and see Safeway turn Tight again.`;
+  return `Safeway now has about ${approxMin} ${approxMin === 1 ? "minute" : "minutes"} (Fits). Click Undo to bring Stop 6 back.`;
 }
 
 export function formatGuidedCh3AfterReplaceCopy(params: {
@@ -255,11 +255,11 @@ export function formatGuidedCh3AfterReplaceCopy(params: {
       ? formatBreakTimeLeftValue(afterTimeLeftSec, minStopSec)
       : "Over budget";
   const deltaLabel = formatSignedMinutes(replacementDeltaSec);
-  return `Replacing Stop 5 with ${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName} added ${deltaLabel} driving without reordering stops — Safeway dropped from ${beforeLabel} to ${afterLabel}. Click Revert to restore Stop 5.`;
+  return `${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName} added ${deltaLabel} — Safeway dropped from ${beforeLabel} to ${afterLabel}. Click Revert to restore Stop 5.`;
 }
 
 export const GUIDED_DEMO_COMPLETE_COPY =
-  "Walkthrough complete. You added a tight break, freed time by skipping Stop 6, and saw how replacing Stop 5 squeezed the same break — all without reordering deliveries." as const;
+  "Walkthrough complete. You added a tight break, freed time by skipping Stop 6, and saw how replacing Stop 5 with Campbell Park squeezed the same break — all without reordering deliveries." as const;
 
 /**
  * Finds the cached Safeway at 1305 S Winchester Blvd (Leg 9) in the 10-stop route.
@@ -284,7 +284,7 @@ export function findSampleSafewayCandidate(
  * Pure state machine for the 3-chapter interactive guided walkthrough:
  *  - Chapter 1 of 3: Add a break (Preview Safeway Leg 9 -> Add Break)
  *  - Chapter 2 of 3: Skip and undo (Stop 6 -> Skip -> Apply Skip -> Undo)
- *  - Chapter 3 of 3: Replace and revert (Stop 5 -> Replace -> San Jose City College -> Apply -> Revert)
+ *  - Chapter 3 of 3: Replace and revert (Stop 5 -> Replace -> Campbell Park -> Apply -> Revert)
  *  - Complete: Only after Revert succeeds in Chapter 3.
  *
  * Advances strictly on real completed user actions (never on timers or failed routing).
@@ -441,8 +441,8 @@ export function deriveGuidedDemoState(params: {
         ...chapterMeta,
         stepId: "ch1_add_safeway",
         targetControl: "safeway_add",
-        message: `Safeway leaves ${availLabel} — just short of your 10-minute minimum (Tight). Click Add Break to put it on Leg 9.`,
-        usesInlineCallout: false,
+        message: `Safeway leaves ${availLabel} — short of your 10-min minimum (Tight). Click Add Break.`,
+        usesInlineCallout: true,
         isOffScript: false,
         isRoutingError: false,
       };
@@ -454,8 +454,8 @@ export function deriveGuidedDemoState(params: {
       stepId: "ch1_preview_safeway",
       targetControl: "safeway_preview",
       message:
-        "Find Safeway (1305 S Winchester Blvd, Leg 9) in the list and click Preview to check its detour and stop time.",
-      usesInlineCallout: false,
+        "Preview Safeway (1305 S Winchester Blvd, Leg 9) to check its detour and stop time.",
+      usesInlineCallout: true,
       isOffScript: false,
       isRoutingError: false,
     };
@@ -508,7 +508,7 @@ export function deriveGuidedDemoState(params: {
           stepId: "ch2_undo_skip",
           targetControl: "dispatch_undo",
           message: formatGuidedCh2AfterSkipCopy(addedBreak.timeLeftSec),
-          usesInlineCallout: false,
+          usesInlineCallout: true,
           isOffScript: false,
           isRoutingError: false,
         };
@@ -601,7 +601,7 @@ export function deriveGuidedDemoState(params: {
           replacementDeltaSec: activeDispatchEdit.replacementDeltaSec,
           minStopSec,
         }),
-        usesInlineCallout: false,
+        usesInlineCallout: true,
         isOffScript: false,
         isRoutingError: false,
       };
@@ -641,9 +641,9 @@ export function deriveGuidedDemoState(params: {
         stage,
         ...chapterMeta,
         stepId: "ch3_choose_landmark",
-        targetControl: "landmark_sjcc",
-        message: `Choose ${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName} in the Replace panel to preview the moved delivery on the map.`,
-        usesInlineCallout: false,
+        targetControl: "landmark_campbell_park",
+        message: `Select ${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName} to preview moving Stop 5.`,
+        usesInlineCallout: true,
         isOffScript: false,
         isRoutingError: false,
       };
@@ -654,9 +654,8 @@ export function deriveGuidedDemoState(params: {
       ...chapterMeta,
       stepId: "ch3_apply_replace",
       targetControl: "replace_apply",
-      message:
-        "Click Apply Replacement (Live) to recalculate Legs 5 & 6 and see how Safeway's break allowance changes.",
-      usesInlineCallout: false,
+      message: `${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName} is selected. Click Apply Replacement to see the trade-off.`,
+      usesInlineCallout: true,
       isOffScript: false,
       isRoutingError: false,
     };
@@ -668,9 +667,8 @@ export function deriveGuidedDemoState(params: {
       ...chapterMeta,
       stepId: "ch3_click_replace",
       targetControl: "stop5_replace",
-      message:
-        "Click Replace Stop 5 in the popup to pick a replacement landmark in the sidebar.",
-      usesInlineCallout: false,
+      message: `Click Replace Stop 5 to move this delivery to ${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName}.`,
+      usesInlineCallout: true,
       isOffScript: false,
       isRoutingError: false,
     };
@@ -682,8 +680,8 @@ export function deriveGuidedDemoState(params: {
     ...chapterMeta,
     stepId: "ch3_select_stop5",
     targetControl: "stop5_select",
-    message: `Stop 6 is back and Safeway is Tight (${availLabel}) again. Now select Stop 5 (Rosemary) on the map or in the itinerary to see a stop replacement.`,
-    usesInlineCallout: false,
+    message: `Stop 6 is back (${availLabel}, Tight). Select Stop 5 to try a replacement.`,
+    usesInlineCallout: true,
     isOffScript: false,
     isRoutingError: false,
   };
