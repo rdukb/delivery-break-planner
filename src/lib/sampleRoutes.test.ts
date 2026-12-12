@@ -3,6 +3,7 @@ import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HeaderBar } from "@/components/HeaderBar";
 import { RoutePicker } from "@/components/RoutePicker";
 import { OVERTURE_COVERAGE_BBOX, ROUTE_PRESETS } from "@/data/itinerary";
 import { evaluateAllCandidates } from "@/lib/evaluator";
@@ -64,6 +65,7 @@ describe("Bundled sample route JSONs (8-stop, 10-stop, 12-stop)", () => {
       })
     );
     const buttons = html.match(/<button\b.*?<\/button>/gs) ?? [];
+    expect(html).toContain("Find a break that fits before your route ends.");
     expect(buttons).toHaveLength(4);
     expect(buttons[0]).toContain("Guided Demo");
     for (const [index, stops, minutes] of [[1, 10, 40], [2, 8, 25], [3, 12, 32]]) {
@@ -71,6 +73,37 @@ describe("Bundled sample route JSONs (8-stop, 10-stop, 12-stop)", () => {
       expect(buttons[index]).toContain("Campbell / West San Jose");
       expect(buttons[index]).toContain(`${minutes} min drive`);
     }
+  });
+
+  it("keeps route selection and demo launch out of the planner header", () => {
+    const cache = loadAllRouteCaches()["campbell-8-easy-choice"];
+    const props = {
+      overtureRelease: cache.metadata.overtureRelease,
+      onOpenRoutePicker: vi.fn(),
+      deliveryStopCount: cache.legs.length,
+      baselineTotalDurationSec: cache.baselineTotalDurationSec,
+      slackMin: 15,
+      effectiveSlackSec: 900,
+      onSlackMinChange: vi.fn(),
+      minStopMin: 8,
+      onMinStopMinChange: vi.fn(),
+      addedBreak: null,
+      onRemoveAddedBreak: vi.fn(),
+      activeDispatchEdit: null,
+    };
+    const header = renderToStaticMarkup(createElement(HeaderBar, props));
+    expect(header).toContain("Back to routes");
+    expect(header).toContain("Extra time budget");
+    expect(header).toContain("Minimum break");
+    expect(header).toContain("Data &amp; routing");
+    expect(header).toContain("Help");
+    expect(header).not.toMatch(/-stop route|guided demo|route files|type="file"/i);
+
+    // In the tour the single exit lives in the spotlight's guide bar.
+    const demo = renderToStaticMarkup(
+      createElement(HeaderBar, { ...props, isDemoMode: true })
+    );
+    expect(demo).not.toMatch(/Back to routes|Back to Planner|guided demo/i);
   });
 
   it("all 3 JSONs have valid schema, exact stop counts/ordering, coordinates inside Overture bounds, and import offline with 0 fetch calls", () => {

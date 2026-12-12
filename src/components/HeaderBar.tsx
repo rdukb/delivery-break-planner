@@ -5,46 +5,25 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
-  ChevronDown,
   Clock,
   Coffee,
-  Download,
-  FileCheck2,
-  FolderOpen,
   HelpCircle,
   Info,
-  Play,
   Route,
-  Upload,
   X,
 } from "lucide-react";
-import type { BreakInsertionSelection, PresetId } from "@/types/planner";
-import { ROUTE_AREA, ROUTE_PRESETS } from "@/data/itinerary";
+import type { BreakInsertionSelection } from "@/types/planner";
+import { ROUTE_AREA } from "@/data/itinerary";
 import { formatAddedDrive, getActiveBreakWarning } from "@/lib/evaluator";
 import { formatSignedMinutes } from "@/lib/replaceDelivery";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 import { PlannerControlsModal } from "@/components/PlannerControlsModal";
 
 const SLACK_PRESETS = [12, 15, 20, 30] as const;
-const PRESET_ORDER: readonly PresetId[] = [
-  "campbell-4-deliveries",
-  "campbell-10-deliveries",
-];
-
-export interface ImportedRouteBannerState {
-  fileName: string;
-  routeName: string;
-  statusMessage: string;
-}
 
 interface HeaderBarProps {
   overtureRelease: string;
-  activePresetId: PresetId;
-  onSelectPreset: (presetId: PresetId) => void;
   onOpenRoutePicker: () => void;
-  onTrySample: () => void;
-  onImportRouteFile: (file: File) => void;
-  importStatus: ImportedRouteBannerState | null;
   deliveryStopCount: number;
   baselineTotalDurationSec: number;
   slackMin: number;
@@ -60,12 +39,7 @@ interface HeaderBarProps {
 
 export function HeaderBar({
   overtureRelease,
-  activePresetId,
-  onSelectPreset,
   onOpenRoutePicker,
-  onTrySample,
-  onImportRouteFile,
-  importStatus,
   deliveryStopCount,
   baselineTotalDurationSec,
   slackMin,
@@ -78,16 +52,11 @@ export function HeaderBar({
   activeDispatchEdit,
   isDemoMode = false,
 }: HeaderBarProps) {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const routeFilesRef = useRef<HTMLDivElement | null>(null);
-  const routeFilesTriggerRef = useRef<HTMLButtonElement | null>(null);
   const dataDetailsRef = useRef<HTMLDivElement | null>(null);
   const dataDetailsTriggerRef = useRef<HTMLButtonElement | null>(null);
   const helpTriggerRef = useRef<HTMLButtonElement | null>(null);
 
-  const [openPopover, setOpenPopover] = useState<
-    "none" | "route-files" | "data-details"
-  >("none");
+  const [isDataOpen, setIsDataOpen] = useState(false);
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
 
   const baselineMins = Math.round(baselineTotalDurationSec / 60);
@@ -100,24 +69,16 @@ export function HeaderBar({
         : 0;
 
   useEffect(() => {
-    if (openPopover === "none") return;
+    if (!isDataOpen) return;
 
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target as Node | null;
       if (
-        openPopover === "route-files" &&
-        routeFilesRef.current &&
-        target &&
-        !routeFilesRef.current.contains(target)
-      ) {
-        setOpenPopover("none");
-      } else if (
-        openPopover === "data-details" &&
         dataDetailsRef.current &&
         target &&
         !dataDetailsRef.current.contains(target)
       ) {
-        setOpenPopover("none");
+        setIsDataOpen(false);
       }
     };
 
@@ -126,11 +87,8 @@ export function HeaderBar({
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      const trigger =
-        openPopover === "route-files"
-          ? routeFilesTriggerRef.current
-          : dataDetailsTriggerRef.current;
-      setOpenPopover("none");
+      const trigger = dataDetailsTriggerRef.current;
+      setIsDataOpen(false);
       requestAnimationFrame(() => trigger?.focus());
     };
 
@@ -140,15 +98,7 @@ export function HeaderBar({
       document.removeEventListener("mousedown", handlePointerDown);
       window.removeEventListener("keydown", handleKeyDown, { capture: true });
     };
-  }, [openPopover]);
-
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file) {
-      onImportRouteFile(file);
-    }
-    event.target.value = "";
-  };
+  }, [isDataOpen]);
 
   const routingSummaryText =
     activeDispatchEdit?.kind === "replace"
@@ -159,18 +109,20 @@ export function HeaderBar({
 
   return (
     <header className="shrink-0 border-b border-slate-200 bg-white px-3.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] z-20 space-y-1.5">
-      {/* Row 1: Simplified Brand Headline, Prominent Demo CTA & Budget Controls */}
+      {/* Row 1: Navigation, brand and budget controls */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
-          <button
-            type="button"
-            autoFocus
-            onClick={onOpenRoutePicker}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-          >
-            <ArrowLeft className="size-3.5" aria-hidden="true" />
-            Back to routes
-          </button>
+          {!isDemoMode && (
+            <button
+              type="button"
+              autoFocus
+              onClick={onOpenRoutePicker}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+              Back to routes
+            </button>
+          )}
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs">
               <Coffee className="h-4 w-4" aria-hidden="true" />
@@ -184,20 +136,6 @@ export function HeaderBar({
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onTrySample}
-            data-testid="try-sample-button"
-            title="Start the 3-chapter interactive walkthrough on the cached 10-stop route"
-            className="inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 active:bg-indigo-800 transition-colors"
-          >
-            <Play
-              className="h-3 w-3 fill-current shrink-0"
-              aria-hidden="true"
-            />
-            Try the guided demo
-          </button>
         </div>
 
         {/* Budget Controls: Extra time budget + Minimum break (gently de-emphasized during walkthrough) */}
@@ -332,7 +270,7 @@ export function HeaderBar({
         </div>
       </div>
 
-      {/* Row 2: Preset Switcher, Route Details (incl. area name), Active Break Pill, Route Files Menu & Data Details */}
+      {/* Row 2: Route details, active break, data and help */}
       <div
         className={`flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 border-t border-slate-100 pt-1.5 transition-opacity ${
           isDemoMode
@@ -341,34 +279,6 @@ export function HeaderBar({
         }`}
       >
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
-          {/* Built-in Route Preset Switcher (black/white selected state, distinct focus outline) */}
-          <div
-            role="group"
-            aria-label="Route preset selector"
-            className="inline-flex shrink-0 items-center gap-0.5 rounded-md border border-slate-200 bg-slate-100/90 p-0.5"
-          >
-            {PRESET_ORDER.map((presetId) => {
-              const preset = ROUTE_PRESETS[presetId];
-              const active = activePresetId === presetId;
-              return (
-                <button
-                  key={presetId}
-                  type="button"
-                  data-testid={`preset-button-${presetId}`}
-                  aria-pressed={active}
-                  onClick={() => onSelectPreset(presetId)}
-                  className={`whitespace-nowrap rounded px-2.5 py-0.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
-                    active
-                      ? "bg-black text-white shadow-2xs"
-                      : "text-slate-700 hover:bg-white/80 hover:text-slate-950"
-                  }`}
-                >
-                  {preset.shortTitle}
-                </button>
-              );
-            })}
-          </div>
-
           {/* Route Details (stops, drive time, area name) */}
           <p
             data-testid="route-details-summary"
@@ -401,25 +311,9 @@ export function HeaderBar({
             </span>
             <span className="text-slate-600">{ROUTE_AREA}</span>
           </p>
-
-          {importStatus && (
-            <span
-              role="status"
-              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 cursor-default text-[11px] font-semibold text-emerald-800"
-            >
-              <FileCheck2
-                className="h-3 w-3 text-emerald-600 shrink-0"
-                aria-hidden="true"
-              />
-              <span>
-                {importStatus.routeName.replace(" (Campbell / West SJ)", "")} ·{" "}
-                {importStatus.statusMessage}
-              </span>
-            </span>
-          )}
         </div>
 
-        {/* Right Side: Active Break Pill (hidden during demo to avoid repeating the map/itinerary banner), Route Files Menu & Data/Routing Details */}
+        {/* During the tour, the map and itinerary already show the active break. */}
         <div className="flex flex-wrap items-center gap-1.5">
           {addedBreak &&
             !isDemoMode &&
@@ -499,109 +393,16 @@ export function HeaderBar({
               );
             })()}
 
-          {/* Persistent hidden file input triggered only via Route files -> Import Route JSON */}
-          <input
-            ref={fileInputRef}
-            id="route-json-file-input"
-            type="file"
-            accept=".json,application/json"
-            onChange={handleFileChange}
-            tabIndex={-1}
-            aria-hidden="true"
-            className="hidden"
-          />
-
-          {/* Compact Route Files Menu (Import + Download 10-Stop JSON) */}
-          <div ref={routeFilesRef} className="relative">
-            <button
-              ref={routeFilesTriggerRef}
-              type="button"
-              data-testid="route-files-menu-button"
-              aria-haspopup="menu"
-              aria-expanded={openPopover === "route-files"}
-              onClick={() =>
-                setOpenPopover((prev) =>
-                  prev === "route-files" ? "none" : "route-files"
-                )
-              }
-              className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold shadow-2xs transition-colors ${
-                openPopover === "route-files"
-                  ? "border-slate-400 bg-slate-100 text-slate-950"
-                  : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:border-slate-400"
-              }`}
-            >
-              <FolderOpen
-                className="h-3 w-3 text-slate-500"
-                aria-hidden="true"
-              />
-              Route files
-              <ChevronDown
-                className="h-3 w-3 text-slate-400"
-                aria-hidden="true"
-              />
-            </button>
-
-            {openPopover === "route-files" && (
-              <div
-                role="menu"
-                aria-label="Route files"
-                data-testid="route-files-menu"
-                className="absolute right-0 top-full z-30 mt-1 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  data-testid="route-files-import"
-                  onClick={() => {
-                    setOpenPopover("none");
-                    fileInputRef.current?.click();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100"
-                >
-                  <Upload
-                    className="h-3.5 w-3.5 shrink-0 text-slate-500"
-                    aria-hidden="true"
-                  />
-                  <span>Import Route JSON</span>
-                </button>
-                <a
-                  role="menuitem"
-                  data-testid="route-files-download-10"
-                  href="/examples/campbell-10-delivery-route.json"
-                  download="campbell-10-delivery-route.json"
-                  onClick={() => setOpenPopover("none")}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-blue-700 hover:bg-slate-100 hover:text-blue-900"
-                >
-                  <Download
-                    className="h-3.5 w-3.5 shrink-0 text-blue-600"
-                    aria-hidden="true"
-                  />
-                  <span className="underline underline-offset-2">
-                    Download 10-Stop JSON
-                  </span>
-                </a>
-                <p className="mt-1 border-t border-slate-100 px-2.5 pt-1.5 pb-1 text-[10px] leading-snug text-slate-500">
-                  Supports bundled Campbell / West SJ example JSON files
-                  (offline cache).
-                </p>
-              </div>
-            )}
-          </div>
-
           {/* Data & Routing Details Popover (release, routing provenance & credits kept accessible) */}
           <div ref={dataDetailsRef} className="relative">
             <button
               ref={dataDetailsTriggerRef}
               type="button"
               data-testid="data-details-button"
-              aria-expanded={openPopover === "data-details"}
-              onClick={() =>
-                setOpenPopover((prev) =>
-                  prev === "data-details" ? "none" : "data-details"
-                )
-              }
+              aria-expanded={isDataOpen}
+              onClick={() => setIsDataOpen((prev) => !prev)}
               className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold shadow-2xs transition-colors ${
-                openPopover === "data-details"
+                isDataOpen
                   ? "border-slate-400 bg-slate-100 text-slate-950"
                   : activeDispatchEdit
                     ? "border-indigo-300 bg-indigo-50 text-indigo-900 hover:bg-indigo-100"
@@ -618,7 +419,7 @@ export function HeaderBar({
               <Info className="h-3 w-3 opacity-70" aria-hidden="true" />
             </button>
 
-            {openPopover === "data-details" && (
+            {isDataOpen && (
               <div
                 role="dialog"
                 aria-label="Data sources, routing details, and credits"
@@ -632,7 +433,7 @@ export function HeaderBar({
                   <button
                     type="button"
                     onClick={() => {
-                      setOpenPopover("none");
+                      setIsDataOpen(false);
                       requestAnimationFrame(() =>
                         dataDetailsTriggerRef.current?.focus()
                       );
@@ -689,7 +490,7 @@ export function HeaderBar({
             aria-expanded={isHelpModalOpen}
             aria-controls={isHelpModalOpen ? "planner-controls-modal" : undefined}
             onClick={() => {
-              setOpenPopover("none");
+              setIsDataOpen(false);
               setIsHelpModalOpen(true);
             }}
             className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold shadow-2xs transition-colors ${

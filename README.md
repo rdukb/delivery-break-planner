@@ -1,56 +1,60 @@
 # Delivery Break Planner (Routebreak)
 
-Routebreak helps a delivery driver on a fixed-order route see where a break fits before their planned finish—without reordering deliveries.
+**Find a break that fits before your route ends.** Routebreak keeps your deliveries in order and shows how much time a break would leave before your planned finish.
 
-- **Public app:** [https://routebreak.vercel.app/](https://routebreak.vercel.app/) *(desktop recommended, `1280×720+`; no installation or API keys required)*
-- **Start here:** Click **Try the guided demo** in the header beside the app title.
+## Start at the route picker
+
+Choose **Guided Demo** for a three-step walkthrough, or select a route to start planning. All four choices use cached driving estimates for Campbell / West San Jose.
+
+| Tile | Estimated drive | Extra time budget | Minimum break | What to try |
+| --- | ---: | ---: | ---: | --- |
+| **Guided Demo** | 39 min | 12 min | 10 min | Follow the Safeway walkthrough on the public landmark loop. |
+| **10-stop route** | 40 min | 12 min | 8 min | Filter by **Quick Food** to compare Lori's Diner on Leg 1 with Manresa Bread on Leg 7. |
+| **8-stop route** | 25 min | 15 min | 8 min | Filter by **Coffee** to compare Starbucks on Leg 8 with Capital One Café on Leg 1. |
+| **12-stop route** | 32 min | 11 min | 10 min | Start with **All** and see how much extra time it takes for a break to fit. |
+
+Use **Back to routes** to return to the picker. Choosing a tile starts a fresh plan with the settings above. With a keyboard, use **Tab** to move between tiles and **Enter** or **Space** to open one.
+
+[Public app](https://routebreak.vercel.app/) · [Run locally](#run-locally--developer-guide) · Desktop recommended for the planner (1280 × 720 or larger).
 
 ---
 
 ## Guided demo walkthrough
 
-The guided demo runs on the cached **10-stop route** (`12 min` **Extra time budget**, `10 min` **Minimum break**) with no break pre-added, spotlighting each real control in order:
+Choose **Guided Demo** on the picker. The tour starts with no break added and highlights each control in turn.
 
-1. **Add a break (`1 of 3`):** On **Safeway (`1305 S Winchester Blvd`, Leg 9)**, click **Preview**, then **Add Break**. Safeway adds `+2 min` driving and leaves **`9 min 37 sec`** (`9m 37s`)—marked **Tight** because it is short of the `10 min` minimum.
-2. **Skip Stop 6 (`2 of 3`):** Select **Stop 6** (`Campbell Community Center`) on the map (or its row in **Fixed Itinerary**), click **Skip Stop 6**, and confirm with **Apply Skip**.
-   - **What changes:** Bridging Stop 5 → Stop 7 trims `3 min` of driving (`39 min → 36 min`), so the **same Safeway break** flips from **Tight** (`9m 37s`) to **Fits budget** (**`13 min`** available)—without moving the break or reordering the remaining deliveries.
-3. **Undo, then Replace & Revert (`2 of 3` → `3 of 3`):**
-   - Click **Undo** to restore Stop 6 and watch Safeway return to **Tight** (`9m 37s`).
-   - Select **Stop 5** (`Rosemary Elementary School`), click **Replace Stop 5**, keep **Campbell Park** selected, and click **Apply Replacement**. Moving Stop 5 adds **`+5 min`** of driving (`39 min → 44 min`), squeezing Safeway from **`9 min 37 sec`** down to **`4 min`** (**Tight**).
-   - Click **Revert** to restore Stop 5 and reach **Walkthrough complete**.
+1. **Add a break.** Find **Safeway** at 1305 S Winchester Blvd on Leg 9. Select **Preview**, then **Add Break**. The detour adds about 2 minutes of driving, leaving **9 min 37 sec** for the break. That is **Tight** against the 10-minute minimum.
+2. **Skip and undo.** Select **Stop 6** (Campbell Community Center) on the map or in **Fixed Itinerary**. Choose **Skip Stop 6**, then **Apply Skip**. Driving directly from Stop 5 to Stop 7 saves about 3 minutes. The same Safeway break now **Fits budget** with about 13 minutes available. Select **Undo** to restore Stop 6.
+3. **Replace and revert.** Select **Stop 5** (Rosemary Elementary School), choose **Replace Stop 5**, keep **Campbell Park** selected and choose **Apply Replacement**. About 5 more minutes of driving leaves roughly 4 minutes for Safeway. Select **Revert** to restore Stop 5 and reach **Walkthrough complete**.
 
-Use **Replay Demo** anytime to restart at step 1, or **Back to Planner** to exit and restore your previous route, break, and settings.
+Choose **Back to routes** to return to the **Guided Demo** tile or **Replay Demo** to restart. Both actions are available throughout the tour.
 
 ---
 
 ## Using the planner
 
-- **Presets & budget:** Switch between **4-stop route** and **10-stop route** in the header, adjust **Extra time budget** and **Minimum break**, and filter Overture candidates by category, leg, or name.
-- **Quick reference:** Click **Help** in the header anytime to open the optional **Planner controls** modal (visual reference for Breaks, Deliveries, and **Fit Route**).
-- **Rationale:** See **[Design decisions](docs/DESIGN_DECISIONS.md)** for why Replace and Skip keep stop order fixed, how the finish target drives break slack, and what refreshed OSRM routing does and does not model.
+- Adjust **Extra time budget** to set the time available for both the detour and the break. Set **Minimum break** to the shortest useful stop.
+- Filter by category or leg, or search by place name. Choose **Preview** to see a detour on the map, then **Add Break** to include it in your itinerary.
+- Use **Fit Route** to bring the delivery stops back into view. Open **Help** for a guide to the controls or **Data & routing** for sources and driving estimates. The latter reads **Live OSRM** after a delivery change.
+- See [Design decisions](docs/DESIGN_DECISIONS.md) for how the finish target and delivery changes affect your available time.
 
 ### Limits and caveats
 
-- **Desktop recommended:** Built for split-screen desktop/laptop viewports (`1280×720+`).
-- **No live traffic:** Drive times are OSRM road estimates. Presets and bundled JSON imports use offline cached routes (`0` routing calls); **Skip** and **Replace** query live OSRM only for affected legs and roll back atomically on failure without substituting straight-line distance. Basemap tiles still require internet.
+- **No live traffic:** Drive times are OSRM road estimates. Opening a tile makes no routing calls. Applying **Skip** or **Replace** queries live OSRM for the affected legs, so results can vary. If routing fails, your previous plan stays in place. Basemap tiles still require internet.
 - **Overall finish target only:** **Fits budget** checks overall schedule slack against the planned finish; per-stop appointment windows are not modeled.
 - **Unconfirmed venue details:** Restroom access, live daily hours, parking difficulty, and queue length are unverified in Overture Places.
 - **Single active edit:** Only one dispatch edit is active at a time (a new **Skip** or **Replace** supersedes the prior one).
 
 ---
 
-## Sample routes (offline JSON import)
+## Optional sample files
 
-To try additional Campbell / West San Jose scenarios offline (`0` OSRM calls), download any bundled JSON below, open **Route files → Import Route JSON** in the header, and select the file. You can also download the default 10-stop loop directly from **Route files → Download 10-Stop JSON**.
+These JSON files are provided for reference. The picker loads each route directly.
 
-| Sample route | Repo / ZIP file | Stops | Extra time budget / Minimum break | What to look for |
-| --- | --- | :---: | :---: | --- |
-| **Easy choice** | [`campbell-8-stop-easy-choice.json`](public/examples/campbell-8-stop-easy-choice.json) | 8 | `15 min` / `8 min` | `21 Fits budget` under **All**. Filter **Coffee** to compare on-corridor stops (**Starbucks** Leg 8 or **Living Room Coffee Craft** Leg 5 at `14–15 min` left) against **Capital One Café** (Leg 1, `10 min` left). |
-| **Stop now or later** | [`campbell-10-stop-now-or-later.json`](public/examples/campbell-10-stop-now-or-later.json) | 10 | `12 min` / `8 min` | Filter **Quick Food** and compare **Lori's Diner** (Leg 1, under `400 m` crow-flies yet `+5 min` driving, `7m 5s` **Tight**) against waiting for **Manresa Bread** (Leg 7, `12 min` **Fits budget**). |
-| **No good fit** | [`campbell-12-stop-no-good-fit.json`](public/examples/campbell-12-stop-no-good-fit.json) | 12 | `11 min` / `10 min` | Keep **All** selected: `0 Fits budget` across all 17 candidates (closest is **Happi House Restaurants** on Leg 9 at `9m 25s`), and the app states **No break fits your current time budget**. |
-| **10-Stop Public Landmark Loop** | [`campbell-10-delivery-route.json`](public/examples/campbell-10-delivery-route.json) | 10 | `15 min` / `8 min` | Reproduces the built-in **10-stop route** from the offline cache with zero OSRM calls (also available via **Route files → Download 10-Stop JSON**). |
-
-From the hosted app, each file is also served at `/examples/<filename>` on `https://routebreak.vercel.app`. **Import Route JSON** supports only these bundled Campbell / West San Jose example routes.
+- [10-stop route – Stop now or later](public/examples/campbell-10-stop-now-or-later.json)
+- [8-stop route – Easy choice](public/examples/campbell-8-stop-easy-choice.json)
+- [12-stop route – No good fit](public/examples/campbell-12-stop-no-good-fit.json)
+- [Public landmark loop](public/examples/campbell-10-delivery-route.json) uses the same stops as the Guided Demo. The tour sets its own 12-minute budget and 10-minute minimum.
 
 ---
 

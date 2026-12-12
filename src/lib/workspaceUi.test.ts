@@ -16,7 +16,6 @@ import {
   PLANNER_DEFAULT_BUDGET,
   ROUTE_LOAD_FILTER_RESET,
   SAMPLE_SCENARIO_CONFIG,
-  capturePreDemoSnapshot,
   collectRouteFitCoordinates,
   deriveGuidedDemoState,
   deriveProposedReplacementPreview,
@@ -27,7 +26,6 @@ import {
   getDefaultItineraryCompact,
   getItineraryDispatchControlVisibility,
   resolveFiltersForTransition,
-  type PreDemoPlannerSnapshot,
 } from "@/lib/workspaceUi";
 import { evaluateAllCandidates } from "@/lib/evaluator";
 import { getFitBadgeClasses } from "@/components/CandidateCard";
@@ -516,6 +514,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     });
     expect(ch2Failed?.stepId).toBe("routing_failed");
     expect(ch2Failed?.isRoutingError).toBe(true);
+    expect(ch2Failed?.message).toContain("Back to routes");
     expect(ch2Failed?.usesInlineCallout).toBe(false);
     expect(ch2Failed?.stage).toBe("ch2_skip_and_undo");
 
@@ -682,73 +681,13 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     });
     expect(removedMidDemo?.stepId).toBe("off_script");
     expect(removedMidDemo?.isOffScript).toBe(true);
+    expect(removedMidDemo?.message).toContain("Back to routes");
     expect(removedMidDemo?.usesInlineCallout).toBe(false);
     expect(removedMidDemo?.stage).toBe("ch2_skip_and_undo");
   });
 
-  it("snapshots prior planner state on demo entry, preserves it across Replay demo, and restores cleanly on Back to planner with 0 fetch calls", () => {
+  it("loads the dedicated Safeway tour from cache without fetching the route", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-
-    const preDemoState: PreDemoPlannerSnapshot = {
-      activePresetId: "campbell-4-deliveries",
-      importStatus: null,
-      slackMin: 20,
-      minStopMin: 6,
-      needFilter: "coffee",
-      legFilter: 2,
-      searchQuery: "Starbucks",
-      previewTarget: null,
-      addedTarget: { placeId: "overture-place-1", legIndex: 2 },
-      activeDispatchEdit: null,
-      preEditBreakTimeLeftSec: null,
-      preEditAddedTarget: null,
-      isItineraryCompact: false,
-      isBreakdownExpanded: false,
-      replaceStopIndex: 3,
-      skipStopIndex: 2,
-    };
-
-    // Entering demo captures snapshot with 0 fetch calls
-    const captured = capturePreDemoSnapshot(preDemoState, null);
-    expect(captured).toEqual(preDemoState);
-    expect(captured).not.toBe(preDemoState); // cloned defensively
-
-    // Replaying demo while already in demo mode preserves the original pre-demo snapshot (does NOT overwrite with 10-stop demo state)
-    const demoStateMidRun: PreDemoPlannerSnapshot = {
-      activePresetId: "campbell-10-deliveries",
-      importStatus: null,
-      slackMin: 12,
-      minStopMin: 10,
-      needFilter: "all",
-      legFilter: "all",
-      searchQuery: "",
-      previewTarget: null,
-      addedTarget: { placeId: "safeway-id", legIndex: 9 },
-      activeDispatchEdit: null,
-      preEditBreakTimeLeftSec: null,
-      preEditAddedTarget: null,
-      isItineraryCompact: true,
-      isBreakdownExpanded: false,
-      replaceStopIndex: 5,
-      skipStopIndex: 6,
-    };
-    const afterReplay1 = capturePreDemoSnapshot(demoStateMidRun, captured);
-    const afterReplay2 = capturePreDemoSnapshot(demoStateMidRun, afterReplay1);
-
-    expect(afterReplay1).toBe(captured);
-    expect(afterReplay2).toBe(captured);
-    expect(afterReplay2.activePresetId).toBe("campbell-4-deliveries");
-    expect(afterReplay2.slackMin).toBe(20);
-    expect(afterReplay2.minStopMin).toBe(6);
-    expect(afterReplay2.needFilter).toBe("coffee");
-    expect(afterReplay2.legFilter).toBe(2);
-    expect(afterReplay2.searchQuery).toBe("Starbucks");
-    expect(afterReplay2.addedTarget).toEqual({
-      placeId: "overture-place-1",
-      legIndex: 2,
-    });
-
-    // Replay demo reloads Safeway on Leg 9 from cache with 0 fetch calls
     const cache10 = loadAllRouteCaches()[SAMPLE_SCENARIO_CONFIG.presetId];
     const replayedSafeway = findSampleSafewayCandidate(cache10);
     expect(replayedSafeway).not.toBeNull();

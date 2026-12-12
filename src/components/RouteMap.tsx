@@ -126,7 +126,7 @@ interface RouteMapProps {
   demoHighlightStopIndex?: number | null;
   demoHighlightStopTone?: "amber" | "indigo";
   demoHighlightStopBadge?: string | null;
-  onExitDemoToPlanner?: () => void;
+  onBackToRoutes?: () => void;
   onReplayDemo?: () => void;
   onSelectDeliveryStop?: (
     stopIndex: number,
@@ -178,7 +178,7 @@ export function RouteMap({
   demoHighlightStopIndex = null,
   demoHighlightStopTone = "amber",
   demoHighlightStopBadge = null,
-  onExitDemoToPlanner,
+  onBackToRoutes,
   onReplayDemo,
   onSelectDeliveryStop,
   onCloseStopPopup,
@@ -1410,18 +1410,20 @@ export function RouteMap({
               </button>
             )}
 
-            {onExitDemoToPlanner && (
+            {onBackToRoutes && (
               <button
+                key={guidedDemo.stage === "complete" ? "complete" : "tour"}
                 type="button"
-                data-testid="demo-back-to-planner"
-                onClick={onExitDemoToPlanner}
+                autoFocus
+                data-testid="demo-back-to-routes"
+                onClick={onBackToRoutes}
                 className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold shadow-2xs transition-colors ${
                   guidedDemo.stage === "complete"
                     ? "border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800"
                     : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:border-slate-400"
                 }`}
               >
-                Back to Planner
+                Back to routes
               </button>
             )}
           </div>

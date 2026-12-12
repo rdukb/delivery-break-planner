@@ -86,64 +86,6 @@ export function resolveFiltersForTransition(
   return current;
 }
 
-export interface PreDemoImportBannerSnapshot {
-  readonly fileName: string;
-  readonly routeName: string;
-  readonly statusMessage: string;
-}
-
-export interface PreDemoPlannerSnapshot {
-  readonly activePresetId: PresetId;
-  readonly importStatus: PreDemoImportBannerSnapshot | null;
-  readonly slackMin: number;
-  readonly minStopMin: number;
-  readonly needFilter: BreakNeed;
-  readonly legFilter: LegFilter;
-  readonly searchQuery: string;
-  readonly previewTarget: {
-    readonly placeId: string;
-    readonly overrideLegIndex: LegIndex | null;
-  } | null;
-  readonly addedTarget: {
-    readonly placeId: string;
-    readonly legIndex: LegIndex;
-  } | null;
-  readonly activeDispatchEdit: ActiveDispatchEdit | null;
-  readonly preEditBreakTimeLeftSec: number | null;
-  readonly preEditAddedTarget: {
-    readonly placeId: string;
-    readonly legIndex: LegIndex;
-  } | null;
-  readonly isItineraryCompact: boolean;
-  readonly isBreakdownExpanded: boolean;
-  readonly replaceStopIndex: number;
-  readonly skipStopIndex: number;
-}
-
-/**
- * Captures the user's pre-demo planner state when entering demo mode.
- * If a snapshot already exists (e.g. clicking "Replay demo" while already in the demo),
- * preserves the original snapshot so "Back to planner" always returns to what the user
- * had before starting the demo.
- */
-export function capturePreDemoSnapshot(
-  current: PreDemoPlannerSnapshot,
-  existingSnapshot: PreDemoPlannerSnapshot | null
-): PreDemoPlannerSnapshot {
-  if (existingSnapshot) {
-    return existingSnapshot;
-  }
-  return {
-    ...current,
-    importStatus: current.importStatus ? { ...current.importStatus } : null,
-    previewTarget: current.previewTarget ? { ...current.previewTarget } : null,
-    addedTarget: current.addedTarget ? { ...current.addedTarget } : null,
-    preEditAddedTarget: current.preEditAddedTarget
-      ? { ...current.preEditAddedTarget }
-      : null,
-  };
-}
-
 export type GuidedDemoStage =
   | "ch1_add_break"
   | "ch2_skip_and_undo"
@@ -381,7 +323,7 @@ export function deriveGuidedDemoState(params: {
       stepId: "off_script",
       targetControl: null,
       message:
-        "You changed the route or time budget during the guide. Click Replay Demo to reset to the 10-stop sample (12 min extra time budget / 10 min minimum break), or Back to Planner to exit.",
+        "The guide needs its original time settings. Click Replay Demo to reset to the 10-stop sample (12 min extra time budget / 10 min minimum break), or Back to routes to exit.",
       usesInlineCallout: false,
       isOffScript: true,
       isRoutingError: false,
@@ -469,7 +411,7 @@ export function deriveGuidedDemoState(params: {
       stepId: "off_script",
       targetControl: null,
       message:
-        "Safeway (Leg 9) is no longer on the route. Add Safeway back on Leg 9, click Replay Demo to restart, or Back to Planner to exit.",
+        "Safeway (Leg 9) is no longer on the route. Add Safeway back on Leg 9, click Replay Demo to restart, or Back to routes to exit.",
       usesInlineCallout: false,
       isOffScript: true,
       isRoutingError: false,
@@ -489,7 +431,7 @@ export function deriveGuidedDemoState(params: {
             ? "stop6_apply_skip"
             : null,
         message:
-          "Live routing failed, so Stop 6 wasn't skipped. Click Retry Skip in the popup, or use Replay Demo / Back to Planner.",
+          "Live routing failed, so Stop 6 wasn't skipped. Click Retry Skip in the popup, or choose Replay Demo or Back to routes.",
         usesInlineCallout: false,
         isOffScript: false,
         isRoutingError: true,
@@ -575,7 +517,7 @@ export function deriveGuidedDemoState(params: {
       stepId: "routing_failed",
       targetControl: null,
       message:
-        "Live routing failed, so Stop 5 wasn't replaced. Click Retry in the Replace panel, or use Replay Demo / Back to Planner.",
+        "Live routing failed, so Stop 5 wasn't replaced. Click Retry in the Replace panel, or choose Replay Demo or Back to routes.",
       usesInlineCallout: false,
       isOffScript: false,
       isRoutingError: true,

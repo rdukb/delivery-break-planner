@@ -17,7 +17,6 @@ import { RoutePicker, type StarterChoice } from "@/components/RoutePicker";
 import { evaluateAllCandidates } from "@/lib/evaluator";
 import { formatBreakTimeLeftValue } from "@/lib/timeFormatting";
 import { NEED_SHORT_LABELS } from "@/lib/categories";
-import { validateAndMatchImportedRoute } from "@/lib/routeImport";
 import {
   DEFAULT_REPLACEMENT_STOP_INDEX,
   UNCACHED_REPLACEMENT_LANDMARKS,
@@ -33,10 +32,8 @@ import {
   type ActiveDispatchEdit,
 } from "@/lib/skipDelivery";
 import {
-  PLANNER_DEFAULT_BUDGET,
   ROUTE_LOAD_FILTER_RESET,
   SAMPLE_SCENARIO_CONFIG,
-  capturePreDemoSnapshot,
   deriveGuidedDemoState,
   deriveProposedReplacementPreview,
   deriveProposedSkipPreview,
@@ -45,7 +42,6 @@ import {
   getDefaultBreakdownExpanded,
   getDefaultItineraryCompact,
   type GuidedDemoStage,
-  type PreDemoPlannerSnapshot,
 } from "@/lib/workspaceUi";
 import {
   INITIAL_STOP_SELECTION,
@@ -57,10 +53,7 @@ import {
   type StopActivationSource,
   type StopSelectionState,
 } from "@/lib/stopSelection";
-import {
-  HeaderBar,
-  type ImportedRouteBannerState,
-} from "@/components/HeaderBar";
+import { HeaderBar } from "@/components/HeaderBar";
 import { DemoSpotlightOverlay } from "@/components/DemoSpotlightOverlay";
 import { ItineraryStrip } from "@/components/ItineraryStrip";
 import { ReplaceDeliveryPanel } from "@/components/ReplaceDeliveryPanel";
@@ -80,7 +73,6 @@ const NEED_OPTIONS: readonly BreakNeed[] = [
 
 interface BreakPlannerWorkspaceProps {
   presets: Record<PresetId, RouteCachePayload>;
-  defaultPresetId?: PresetId;
 }
 
 function buildSelection(
@@ -102,34 +94,67 @@ function buildSelection(
   };
 }
 
-export function BreakPlannerWorkspace({
-  presets,
-  defaultPresetId = "campbell-4-deliveries",
-}: BreakPlannerWorkspaceProps) {
-  const [showRoutePicker, setShowRoutePicker] = useState(true);
+export function BreakPlannerWorkspace({ presets }: BreakPlannerWorkspaceProps) {
+  const [choice, setChoice] = useState<StarterChoice | null>(null);
   const [lastChoice, setLastChoice] = useState<StarterChoice | null>(null);
+  const [replayCount, setReplayCount] = useState(0);
 
-  // Active route preset / offline imported route
-  const [activePresetId, setActivePresetId] =
-    useState<PresetId>(defaultPresetId);
+  if (!choice) {
+    return (
+      <RoutePicker presets={presets} lastChoice={lastChoice} onChoose={setChoice} />
+    );
+  }
+
+  // A fresh session also isolates late routing responses from earlier plans or replays.
+  return (
+    <PlannerSession
+      key={replayCount}
+      presets={presets}
+      choice={choice}
+      onBackToRoutes={() => {
+        setLastChoice(choice);
+        setChoice(null);
+      }}
+      onReplayDemo={() => setReplayCount((count) => count + 1)}
+    />
+  );
+}
+
+interface PlannerSessionProps extends BreakPlannerWorkspaceProps {
+  choice: StarterChoice;
+  onBackToRoutes: () => void;
+  onReplayDemo: () => void;
+}
+
+function PlannerSession({
+  presets,
+  choice,
+  onBackToRoutes,
+  onReplayDemo,
+}: PlannerSessionProps) {
+  const isSampleActive = choice === "demo";
+  const activePresetId = isSampleActive ? SAMPLE_SCENARIO_CONFIG.presetId : choice;
+  const activeCache = presets[activePresetId];
+  const { defaults } = ROUTE_PRESETS[activePresetId];
   const [routeSessionVersion, setRouteSessionVersion] = useState<number>(0);
   const [routeFitRequestId, setRouteFitRequestId] = useState<number>(0);
-  const [importStatus, setImportStatus] =
-    useState<ImportedRouteBannerState | null>(null);
-  const [importError, setImportError] = useState<string | null>(null);
-
-  const activeCache = presets[activePresetId];
 
   // User controls (Original Slack stays anchored to the original finish target)
   const [slackMin, setSlackMin] = useState<number>(
-    PLANNER_DEFAULT_BUDGET.slackMin
+    isSampleActive ? SAMPLE_SCENARIO_CONFIG.slackMin : defaults.slackMinutes
   );
   const [minStopMin, setMinStopMin] = useState<number>(
-    PLANNER_DEFAULT_BUDGET.minStopMin
+    isSampleActive ? SAMPLE_SCENARIO_CONFIG.minStopMin : defaults.minStopMinutes
   );
-  const [needFilter, setNeedFilter] = useState<BreakNeed>("all");
-  const [legFilter, setLegFilter] = useState<LegFilter>("all");
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [needFilter, setNeedFilter] = useState<BreakNeed>(
+    ROUTE_LOAD_FILTER_RESET.needFilter
+  );
+  const [legFilter, setLegFilter] = useState<LegFilter>(
+    ROUTE_LOAD_FILTER_RESET.legFilter
+  );
+  const [searchQuery, setSearchQuery] = useState<string>(
+    ROUTE_LOAD_FILTER_RESET.searchQuery
+  );
 
   // Unified live dispatch-change state (Replace Delivery OR Skip Delivery)
   const [activeDispatchEdit, setActiveDispatchEdit] =
@@ -158,10 +183,14 @@ export function BreakPlannerWorkspace({
     source: StopActivationSource;
   } | null>(null);
   const [replaceStopIndex, setReplaceStopIndex] = useState<number>(
-    DEFAULT_REPLACEMENT_STOP_INDEX[defaultPresetId]
+    isSampleActive
+      ? SAMPLE_SCENARIO_CONFIG.replaceStopIndex
+      : DEFAULT_REPLACEMENT_STOP_INDEX[activePresetId]
   );
   const [skipStopIndex, setSkipStopIndex] = useState<number>(
-    DEFAULT_SKIP_STOP_INDEX[defaultPresetId]
+    isSampleActive
+      ? SAMPLE_SCENARIO_CONFIG.skipStopIndex
+      : DEFAULT_SKIP_STOP_INDEX[activePresetId]
   );
   const [selectedLandmarkId, setSelectedLandmarkId] = useState<string>(
     UNCACHED_REPLACEMENT_LANDMARKS[0].id
@@ -187,7 +216,7 @@ export function BreakPlannerWorkspace({
 
   // Viewport-locked layout toggles:
   const [isItineraryCompact, setIsItineraryCompact] = useState<boolean>(() =>
-    getDefaultItineraryCompact(presets[defaultPresetId].legs.length)
+    getDefaultItineraryCompact(activeCache.legs.length)
   );
   const [isBreakdownExpanded, setIsBreakdownExpanded] = useState<boolean>(
     getDefaultBreakdownExpanded
@@ -214,15 +243,10 @@ export function BreakPlannerWorkspace({
   // Screen-reader polite status announcement
   const [announcement, setAnnouncement] = useState<string>("");
 
-  // Optional 3-chapter guided demo state + pre-demo planner snapshot (never auto-launched; 0-call exit/replay)
-  const [isSampleActive, setIsSampleActive] = useState<boolean>(false);
   const [demoStage, setDemoStage] = useState<GuidedDemoStage>("ch1_add_break");
-  const [sampleSafewayPlaceId, setSampleSafewayPlaceId] = useState<
-    string | null
-  >(null);
-  const [preDemoSnapshot, setPreDemoSnapshot] =
-    useState<PreDemoPlannerSnapshot | null>(null);
-  const [demoScrollSafewaySeq, setDemoScrollSafewaySeq] = useState<number>(0);
+  const sampleSafewayPlaceId = isSampleActive
+    ? findSampleSafewayCandidate(activeCache)?.place.id ?? null
+    : null;
   const safewayCardRef = useRef<HTMLElement | null>(null);
 
   // Effective route (baseline cached preset, OR spliced with live Replace, OR bridged with live Skip)
@@ -296,86 +320,17 @@ export function BreakPlannerWorkspace({
     [stopSelection, activeDispatchEdit, activeCache.stops, skipStopIndex]
   );
 
-  const resetRouteInteractionState = (nextPresetId: PresetId) => {
-    setNeedFilter(ROUTE_LOAD_FILTER_RESET.needFilter);
-    setLegFilter(ROUTE_LOAD_FILTER_RESET.legFilter);
-    setSearchQuery(ROUTE_LOAD_FILTER_RESET.searchQuery);
-    setPreviewTarget(null);
-    setAddedTarget(null);
-    setActiveDispatchEdit(null);
-    setActiveDispatchPanel("none");
-    setStopSelection(closeSelectedStop());
-    setReplaceStopIndex(DEFAULT_REPLACEMENT_STOP_INDEX[nextPresetId]);
-    setSkipStopIndex(DEFAULT_SKIP_STOP_INDEX[nextPresetId]);
-    setDispatchEditError(null);
-    setPreEditBreakTimeLeftSec(null);
-    setPreEditAddedTarget(null);
-    setPreEditPreviewTarget(null);
-    setCandidateCheckError(null);
-    setIsItineraryCompact(
-      getDefaultItineraryCompact(presets[nextPresetId].legs.length)
-    );
-    setIsBreakdownExpanded(getDefaultBreakdownExpanded());
-  };
-
-  // Loads the 3-chapter guided demo cleanly from the offline cache (0 OSRM calls),
-  // with NO break added and NO delivery edits, preserving the original pre-demo snapshot across replays.
-  const launchOrReplayDemo = (isReplay: boolean) => {
-    const preservedSnapshot = capturePreDemoSnapshot(
-      {
-        activePresetId,
-        importStatus,
-        slackMin,
-        minStopMin,
-        needFilter,
-        legFilter,
-        searchQuery,
-        previewTarget,
-        addedTarget,
-        activeDispatchEdit,
-        preEditBreakTimeLeftSec,
-        preEditAddedTarget,
-        isItineraryCompact,
-        isBreakdownExpanded,
-        replaceStopIndex,
-        skipStopIndex,
-      },
-      isSampleActive ? preDemoSnapshot : null
-    );
-
-    const samplePresetId = SAMPLE_SCENARIO_CONFIG.presetId;
-    const sampleCache = presets[samplePresetId];
-    const safeway = findSampleSafewayCandidate(sampleCache);
-
-    setActivePresetId(samplePresetId);
-    setRouteSessionVersion((v) => v + 1);
-    setImportStatus(null);
-    setImportError(null);
-    resetRouteInteractionState(samplePresetId);
-
-    setPreDemoSnapshot(preservedSnapshot);
-    setSlackMin(SAMPLE_SCENARIO_CONFIG.slackMin);
-    setMinStopMin(SAMPLE_SCENARIO_CONFIG.minStopMin);
-    setSkipStopIndex(SAMPLE_SCENARIO_CONFIG.skipStopIndex);
-    setReplaceStopIndex(SAMPLE_SCENARIO_CONFIG.replaceStopIndex);
-    setSelectedLandmarkId(UNCACHED_REPLACEMENT_LANDMARKS[0].id);
-    setSampleSafewayPlaceId(safeway?.place.id ?? null);
-    setDemoStage("ch1_add_break");
-    setIsSampleActive(true);
-    setDemoScrollSafewaySeq((n) => n + 1);
-    setAnnouncement(
-      isReplay
-        ? "Replayed guided demo from Chapter 1 (0 OSRM calls): 10-stop route at 12 min slack and 10 min minimum with no break added. Preview Safeway (1305 S Winchester Blvd, Leg 9) to begin."
-        : "Started guided demo (0 OSRM calls): 10-stop route at 12 min slack and 10 min minimum with no break added. Chapter 1 of 3: Preview Safeway (1305 S Winchester Blvd, Leg 9)."
-    );
-  };
-
-  const handleTrySample = () => launchOrReplayDemo(false);
-  const handleReplayDemo = () => launchOrReplayDemo(true);
-
-  // Scroll Safeway (1305 S Winchester Blvd, Leg 9) into view at the start of Chapter 1 without previewing or adding it
+  // Announce each new plan and bring Safeway into view without adding it.
   useEffect(() => {
-    if (!isSampleActive || demoScrollSafewaySeq === 0) return;
+    if (!isSampleActive) {
+      setAnnouncement(
+        `Loaded ${activeCache.presetName ?? activePresetId} from the offline cache.`
+      );
+      return;
+    }
+    setAnnouncement(
+      "Guided Demo, step 1 of 3. Preview Safeway at 1305 S Winchester Blvd on Leg 9."
+    );
     const raf = requestAnimationFrame(() => {
       safewayCardRef.current?.scrollIntoView({
         behavior: "instant",
@@ -383,127 +338,7 @@ export function BreakPlannerWorkspace({
       });
     });
     return () => cancelAnimationFrame(raf);
-  }, [isSampleActive, demoScrollSafewaySeq]);
-
-  // Instant 0-OSRM exit from demo mode back to the exact pre-demo planner snapshot
-  const handleExitDemoToPlanner = () => {
-    const snap = preDemoSnapshot;
-    setActiveDispatchPanel("none");
-    setStopSelection(closeSelectedStop());
-    setPreEditPreviewTarget(null);
-    setDispatchEditError(null);
-    setImportError(null);
-    setCandidateCheckError(null);
-    setIsSampleActive(false);
-    setDemoStage("ch1_add_break");
-    setSampleSafewayPlaceId(null);
-    setPreDemoSnapshot(null);
-
-    if (snap) {
-      setActivePresetId(snap.activePresetId);
-      setImportStatus(snap.importStatus ? { ...snap.importStatus } : null);
-      setSlackMin(snap.slackMin);
-      setMinStopMin(snap.minStopMin);
-      setNeedFilter(snap.needFilter);
-      setLegFilter(snap.legFilter);
-      setSearchQuery(snap.searchQuery);
-      setPreviewTarget(snap.previewTarget ? { ...snap.previewTarget } : null);
-      setAddedTarget(snap.addedTarget ? { ...snap.addedTarget } : null);
-      setActiveDispatchEdit(snap.activeDispatchEdit);
-      setPreEditBreakTimeLeftSec(snap.preEditBreakTimeLeftSec);
-      setPreEditAddedTarget(
-        snap.preEditAddedTarget ? { ...snap.preEditAddedTarget } : null
-      );
-      setIsItineraryCompact(snap.isItineraryCompact);
-      setIsBreakdownExpanded(snap.isBreakdownExpanded);
-      setReplaceStopIndex(snap.replaceStopIndex);
-      setSkipStopIndex(snap.skipStopIndex);
-      setRouteSessionVersion((v) => v + 1);
-      setAnnouncement(
-        "Exited guided demo and restored your previous planner route, settings, and break (0 OSRM calls)."
-      );
-      return;
-    }
-
-    setActivePresetId(defaultPresetId);
-    setImportStatus(null);
-    setSlackMin(PLANNER_DEFAULT_BUDGET.slackMin);
-    setMinStopMin(PLANNER_DEFAULT_BUDGET.minStopMin);
-    resetRouteInteractionState(defaultPresetId);
-    setRouteSessionVersion((v) => v + 1);
-    setAnnouncement("Exited guided demo and returned to planner.");
-  };
-
-  const loadPreset = (presetId: PresetId) => {
-    setActivePresetId(presetId);
-    setRouteSessionVersion((v) => v + 1);
-    setImportStatus(null);
-    setImportError(null);
-    resetRouteInteractionState(presetId);
-    const target = presets[presetId];
-    setAnnouncement(
-      `Loaded ${target.presetName ?? presetId} (${target.legs.length} fixed legs) from precomputed offline OSRM cache.`
-    );
-  };
-
-  const handleSelectPreset = (presetId: PresetId) => {
-    if (presetId === activePresetId && !importStatus && !activeDispatchEdit) {
-      return;
-    }
-    loadPreset(presetId);
-  };
-
-  const handleOpenRoutePicker = () => {
-    if (isSampleActive) handleExitDemoToPlanner();
-    setShowRoutePicker(true);
-  };
-
-  const handleChooseRoute = (choice: StarterChoice) => {
-    setLastChoice(choice);
-    setShowRoutePicker(false);
-    if (choice === "demo") {
-      handleTrySample();
-      return;
-    }
-
-    // Even reselecting the same tile starts a fresh plan with the fixture defaults.
-    loadPreset(choice);
-    const { defaults } = ROUTE_PRESETS[choice];
-    setSlackMin(defaults.slackMinutes);
-    setMinStopMin(defaults.minStopMinutes);
-  };
-
-  const handleImportRouteFile = async (file: File) => {
-    setImportError(null);
-    try {
-      const text = await file.text();
-      // Strict offline validation + canonical fingerprint match — ZERO network / OSRM calls.
-      const result = validateAndMatchImportedRoute(text, presets);
-      if (!result.ok) {
-        setImportError(result.error);
-        setAnnouncement(`Route import rejected: ${result.error}`);
-        return;
-      }
-
-      setActivePresetId(result.matchedPresetId);
-      setRouteSessionVersion((v) => v + 1);
-      setSlackMin(result.route.defaults.slackMinutes);
-      setMinStopMin(result.route.defaults.minStopMinutes);
-      resetRouteInteractionState(result.matchedPresetId);
-      setImportStatus({
-        fileName: file.name,
-        routeName: result.route.name,
-        statusMessage: result.statusMessage,
-      });
-      setAnnouncement(
-        `Imported ${result.route.name} (${result.route.stops.length} stops) offline from precomputed cache with zero OSRM calls.`
-      );
-    } catch {
-      setImportError(
-        "Could not read the selected file. Please choose a valid Campbell / West San Jose example JSON file."
-      );
-    }
-  };
+  }, [isSampleActive, activeCache, activePresetId]);
 
   // Re-evaluate all candidates against effectiveSlackSec and effectiveRoute (0 OSRM calls on unchanged legs)
   const allEvaluatedUnfiltered = useMemo(
@@ -1058,6 +893,7 @@ export function BreakPlannerWorkspace({
       sampleSafewayPlaceId !== null &&
       addedTarget?.placeId === sampleSafewayPlaceId &&
       addedTarget?.legIndex === SAMPLE_SCENARIO_CONFIG.safewayLegIndex;
+    let completedTour = false;
     if (isSampleActive && hasSafewayOnLeg9) {
       if (
         demoStage === "ch2_skip_and_undo" &&
@@ -1075,11 +911,12 @@ export function BreakPlannerWorkspace({
         activeDispatchEdit.replacementStop.name ===
           SAMPLE_SCENARIO_CONFIG.replaceLandmarkName
       ) {
+        completedTour = true;
         setDemoStage("complete");
       }
     }
 
-    if (source === "keyboard") {
+    if (source === "keyboard" && !completedTour) {
       focusOriginStopControl(originStopIndex);
     }
     setAnnouncement(
@@ -1229,7 +1066,6 @@ export function BreakPlannerWorkspace({
     setAddedTarget(null);
     setPreEditBreakTimeLeftSec(null);
     setPreEditAddedTarget(null);
-    // Keep guided demo active and preserve preDemoSnapshot so clicking Remove never strands the user
   };
 
   const guidedDemo = useMemo(
@@ -1375,16 +1211,6 @@ export function BreakPlannerWorkspace({
         ? `Live Bridged (${activeDispatchEdit.prevStop.code} → ${activeDispatchEdit.nextStop.code})`
         : null;
 
-  if (showRoutePicker) {
-    return (
-      <RoutePicker
-        presets={presets}
-        lastChoice={lastChoice}
-        onChoose={handleChooseRoute}
-      />
-    );
-  }
-
   return (
     <div className="flex h-dvh lg:h-screen flex-col overflow-hidden bg-slate-50">
       {/* Live region for screen-reader state updates */}
@@ -1394,12 +1220,7 @@ export function BreakPlannerWorkspace({
 
       <HeaderBar
         overtureRelease={activeCache.metadata.overtureRelease}
-        activePresetId={activePresetId}
-        onSelectPreset={handleSelectPreset}
-        onOpenRoutePicker={handleOpenRoutePicker}
-        onTrySample={handleTrySample}
-        onImportRouteFile={handleImportRouteFile}
-        importStatus={importStatus}
+        onOpenRoutePicker={onBackToRoutes}
         deliveryStopCount={activeDeliveryStopCount}
         baselineTotalDurationSec={effectiveRoute.baselineTotalDurationSec}
         slackMin={slackMin}
@@ -1412,32 +1233,6 @@ export function BreakPlannerWorkspace({
         activeDispatchEdit={activeDispatchEdit}
         isDemoMode={isSampleActive}
       />
-
-      {importError && (
-        <div
-          role="alert"
-          className="shrink-0 flex items-center justify-between gap-2 border-b border-rose-300 bg-rose-50 px-4 py-2 text-xs text-rose-950"
-        >
-          <div className="flex items-start gap-2">
-            <AlertTriangle
-              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600"
-              aria-hidden="true"
-            />
-            <span>
-              <strong className="font-semibold">Import rejected:</strong>{" "}
-              {importError}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setImportError(null)}
-            aria-label="Dismiss import error"
-            className="rounded p-0.5 hover:bg-rose-100"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      )}
 
       {candidateCheckError && (
         <div
@@ -1845,8 +1640,8 @@ export function BreakPlannerWorkspace({
           demoHighlightStopIndex={demoHighlightStopIndex}
           demoHighlightStopTone={demoHighlightStopTone}
           demoHighlightStopBadge={demoHighlightStopBadge}
-          onExitDemoToPlanner={handleExitDemoToPlanner}
-          onReplayDemo={handleReplayDemo}
+          onBackToRoutes={onBackToRoutes}
+          onReplayDemo={onReplayDemo}
           onSelectDeliveryStop={handleSelectDeliveryStop}
           onCloseStopPopup={handleCloseStopPopup}
           onStartSkipFromStopPopup={handleStartSkipFromStopPopup}
