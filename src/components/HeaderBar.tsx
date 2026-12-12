@@ -472,15 +472,16 @@ export function HeaderBar({
               );
             })()}
 
-          {/* Persistent hidden file input for JSON import */}
+          {/* Persistent hidden file input triggered only via Route files -> Import Route JSON */}
           <input
             ref={fileInputRef}
             id="route-json-file-input"
             type="file"
             accept=".json,application/json"
             onChange={handleFileChange}
-            className="visually-hidden"
-            aria-label="Import example route JSON file"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="hidden"
           />
 
           {/* Compact Route Files Menu (Import + Download 10-Stop JSON) */}
