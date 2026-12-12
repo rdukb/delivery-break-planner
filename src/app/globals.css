@@ -87,6 +87,21 @@
   text-underline-offset: 2px;
 }
 
+/* Native modal <dialog> scroll containment and backdrop (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.planner-controls-dialog::backdrop {
+  background-color: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(2px);
+}
+
 @keyframes demo-stop-pulse {
   0%,
   100% {
