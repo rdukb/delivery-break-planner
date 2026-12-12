@@ -57,7 +57,7 @@
 }
 
 .stop-action-map-popup {
-  z-index: 20 !important;
+  z-index: 25 !important;
 }
 
 .stop-action-map-popup .maplibregl-popup-content {

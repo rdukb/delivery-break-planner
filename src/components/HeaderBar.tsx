@@ -52,6 +52,7 @@ interface HeaderBarProps {
   onRemoveAddedBreak: () => void;
   activeDispatchEdit: ActiveDispatchEdit | null;
   isDemoMode?: boolean;
+  isSpotlightDimmed?: boolean;
 }
 
 export function HeaderBar({
@@ -72,6 +73,7 @@ export function HeaderBar({
   onRemoveAddedBreak,
   activeDispatchEdit,
   isDemoMode = false,
+  isSpotlightDimmed = false,
 }: HeaderBarProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const routeFilesRef = useRef<HTMLDivElement | null>(null);
@@ -149,7 +151,13 @@ export function HeaderBar({
         : "OSRM Driving Routes · Offline Cache";
 
   return (
-    <header className="shrink-0 border-b border-slate-200 bg-white px-3.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] z-20 space-y-1.5">
+    <header
+      className={`shrink-0 border-b border-slate-200 bg-white px-3.5 py-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] z-20 space-y-1.5 transition-opacity duration-200 ${
+        isSpotlightDimmed
+          ? "opacity-35 hover:opacity-80 [&:has(:focus-visible)]:opacity-100"
+          : ""
+      }`}
+    >
       {/* Row 1: Simplified Brand Headline, Prominent Demo CTA & Budget Controls */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">

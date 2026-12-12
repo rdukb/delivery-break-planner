@@ -1242,12 +1242,18 @@ export function BreakPlannerWorkspace({
     ]
   );
 
+  const isStop6Spotlight = Boolean(guidedDemo?.usesInlineCallout);
+
   const demoHighlightStopIndex =
     guidedDemo?.targetControl === "stop6_select"
       ? SAMPLE_SCENARIO_CONFIG.skipStopIndex
       : guidedDemo?.targetControl === "stop5_select"
         ? SAMPLE_SCENARIO_CONFIG.replaceStopIndex
         : null;
+  // Do NOT highlight the itinerary at the same time during the Stop 6 map spotlight handoff
+  const itineraryDemoHighlightStopIndex = isStop6Spotlight
+    ? null
+    : demoHighlightStopIndex;
   const demoHighlightStopTone: "amber" | "indigo" =
     guidedDemo?.targetControl === "stop5_select" ? "indigo" : "amber";
   const demoHighlightStopBadge =
@@ -1364,6 +1370,7 @@ export function BreakPlannerWorkspace({
         onRemoveAddedBreak={handleRemoveAddedBreak}
         activeDispatchEdit={activeDispatchEdit}
         isDemoMode={isSampleActive}
+        isSpotlightDimmed={isStop6Spotlight}
       />
 
       {importError && (
@@ -1411,10 +1418,15 @@ export function BreakPlannerWorkspace({
 
       {/* Main Split Workspace — viewport-locked on desktop (no outer page scrolling) */}
       <main className="flex flex-1 min-h-0 flex-col lg:flex-row overflow-hidden">
-        {/* Left Decision Rail (~436px on desktop): strict vertical flex with one dedicated candidate scroll area */}
+        {/* Left Decision Rail (~436px on desktop): dimmed softly during Stop 6 spotlight while staying keyboard-accessible */}
         <aside
           aria-label="Break decision rail"
-          className="flex w-full lg:w-[436px] shrink-0 flex-col h-full min-h-0 overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-200 bg-white max-h-[55vh] lg:max-h-none"
+          data-demo-dimmed={isStop6Spotlight ? "true" : undefined}
+          className={`flex w-full lg:w-[436px] shrink-0 flex-col h-full min-h-0 overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-200 bg-white max-h-[55vh] lg:max-h-none transition-opacity duration-200 ${
+            isStop6Spotlight
+              ? "opacity-35 hover:opacity-80 [&:has(:focus-visible)]:opacity-100"
+              : ""
+          }`}
         >
           {/* Fixed-Order Itinerary Strip */}
           <ItineraryStrip
@@ -1443,14 +1455,13 @@ export function BreakPlannerWorkspace({
             onSelectLegFilter={setLegFilter}
             onRemoveAddedBreak={handleRemoveAddedBreak}
             onDismissPreview={handleDismissPreview}
-            demoHighlightStopIndex={demoHighlightStopIndex}
+            demoHighlightStopIndex={itineraryDemoHighlightStopIndex}
             demoHighlightStopTone={demoHighlightStopTone}
             demoHighlightStopBadge={
-              guidedDemo?.targetControl === "stop6_select"
-                ? "Next: Skip"
-                : guidedDemo?.targetControl === "stop5_select"
-                  ? "Next: Replace"
-                  : null
+              itineraryDemoHighlightStopIndex !== null &&
+              guidedDemo?.targetControl === "stop5_select"
+                ? "Next: Replace"
+                : null
             }
             demoHighlightUndoRevert={demoHighlightUndoRevert}
           />

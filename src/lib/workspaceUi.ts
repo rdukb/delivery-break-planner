@@ -188,9 +188,13 @@ export interface GuidedDemoState {
   readonly stepId: GuidedDemoStepId;
   readonly targetControl: GuidedDemoControlTarget;
   readonly message: string;
+  readonly usesInlineCallout: boolean;
   readonly isOffScript: boolean;
   readonly isRoutingError: boolean;
 }
+
+export const DEMO_STOP6_CALLOUT_COPY =
+  "Dispatch canceled Stop 6. Select the highlighted stop." as const;
 
 export function formatLongBreakTime(
   timeLeftSec: number | null,
@@ -340,6 +344,7 @@ export function deriveGuidedDemoState(params: {
       stepId: "complete",
       targetControl: null,
       message: GUIDED_DEMO_COMPLETE_COPY,
+      usesInlineCallout: false,
       isOffScript: false,
       isRoutingError: false,
     };
@@ -377,6 +382,7 @@ export function deriveGuidedDemoState(params: {
       targetControl: null,
       message:
         "You changed the route or time budget during the guide. Click Replay Demo to reset to the 10-stop sample (12 min slack / 10 min min), or Back to Planner to exit.",
+      usesInlineCallout: false,
       isOffScript: true,
       isRoutingError: false,
     };
@@ -406,6 +412,7 @@ export function deriveGuidedDemoState(params: {
             ? "dispatch_undo"
             : "dispatch_revert",
         message: `You edited a delivery before adding Safeway. Click ${activeDispatchEdit.kind === "skip" ? "Undo" : "Revert"} to return to the baseline route, or click Replay Demo.`,
+        usesInlineCallout: false,
         isOffScript: true,
         isRoutingError: false,
       };
@@ -418,6 +425,7 @@ export function deriveGuidedDemoState(params: {
         stepId: "off_script",
         targetControl: null,
         message: `You added ${addedBreak.placeName} instead of Safeway (1305 S Winchester Blvd, Leg 9). Remove it and preview Safeway, or click Replay Demo.`,
+        usesInlineCallout: false,
         isOffScript: true,
         isRoutingError: false,
       };
@@ -434,6 +442,7 @@ export function deriveGuidedDemoState(params: {
         stepId: "ch1_add_safeway",
         targetControl: "safeway_add",
         message: `Safeway leaves ${availLabel} — just short of your 10-minute minimum (Tight). Click Add Break to put it on Leg 9.`,
+        usesInlineCallout: false,
         isOffScript: false,
         isRoutingError: false,
       };
@@ -446,6 +455,7 @@ export function deriveGuidedDemoState(params: {
       targetControl: "safeway_preview",
       message:
         "Find Safeway (1305 S Winchester Blvd, Leg 9) in the list and click Preview to check its detour and stop time.",
+      usesInlineCallout: false,
       isOffScript: false,
       isRoutingError: false,
     };
@@ -460,6 +470,7 @@ export function deriveGuidedDemoState(params: {
       targetControl: null,
       message:
         "Safeway (Leg 9) is no longer on the route. Add Safeway back on Leg 9, click Replay Demo to restart, or Back to Planner to exit.",
+      usesInlineCallout: false,
       isOffScript: true,
       isRoutingError: false,
     };
@@ -479,6 +490,7 @@ export function deriveGuidedDemoState(params: {
             : null,
         message:
           "Live routing failed, so Stop 6 wasn't skipped. Click Retry Skip in the popup, or use Replay Demo / Back to Planner.",
+        usesInlineCallout: false,
         isOffScript: false,
         isRoutingError: true,
       };
@@ -496,6 +508,7 @@ export function deriveGuidedDemoState(params: {
           stepId: "ch2_undo_skip",
           targetControl: "dispatch_undo",
           message: formatGuidedCh2AfterSkipCopy(addedBreak.timeLeftSec),
+          usesInlineCallout: false,
           isOffScript: false,
           isRoutingError: false,
         };
@@ -509,6 +522,7 @@ export function deriveGuidedDemoState(params: {
             ? "dispatch_undo"
             : "dispatch_revert",
         message: `You edited a different stop instead of skipping Stop 6. Click ${activeDispatchEdit.kind === "skip" ? "Undo" : "Revert"} to get back on track, or Replay Demo.`,
+        usesInlineCallout: false,
         isOffScript: true,
         isRoutingError: false,
       };
@@ -522,7 +536,8 @@ export function deriveGuidedDemoState(params: {
           stepId: "ch2_apply_skip",
           targetControl: "stop6_apply_skip",
           message:
-            "Click Apply Skip to bridge Stop 5 → Stop 7 via live routing and recheck Safeway.",
+            "Click Apply Skip to recalculate Stop 5 → Stop 7 and recheck Safeway.",
+          usesInlineCallout: true,
           isOffScript: false,
           isRoutingError: false,
         };
@@ -533,19 +548,20 @@ export function deriveGuidedDemoState(params: {
         stepId: "ch2_click_skip",
         targetControl: "stop6_skip",
         message:
-          "Click Skip Stop 6 in the popup to preview bridging around the canceled stop.",
+          "Click Skip Stop 6 to bridge around the canceled stop.",
+        usesInlineCallout: true,
         isOffScript: false,
         isRoutingError: false,
       };
     }
 
-    const availLabel = formatLongBreakTime(addedBreak.timeLeftSec, minStopSec);
     return {
       stage,
       ...chapterMeta,
       stepId: "ch2_select_stop6",
       targetControl: "stop6_select",
-      message: `Safeway has ${availLabel} — short of your 10-minute minimum. Dispatch canceled Stop 6. Select Stop 6 on the map or in the itinerary.`,
+      message: DEMO_STOP6_CALLOUT_COPY,
+      usesInlineCallout: true,
       isOffScript: false,
       isRoutingError: false,
     };
@@ -560,6 +576,7 @@ export function deriveGuidedDemoState(params: {
       targetControl: null,
       message:
         "Live routing failed, so Stop 5 wasn't replaced. Click Retry in the Replace panel, or use Replay Demo / Back to Planner.",
+      usesInlineCallout: false,
       isOffScript: false,
       isRoutingError: true,
     };
@@ -584,6 +601,7 @@ export function deriveGuidedDemoState(params: {
           replacementDeltaSec: activeDispatchEdit.replacementDeltaSec,
           minStopSec,
         }),
+        usesInlineCallout: false,
         isOffScript: false,
         isRoutingError: false,
       };
@@ -597,6 +615,7 @@ export function deriveGuidedDemoState(params: {
           ? "dispatch_undo"
           : "dispatch_revert",
       message: `Expected Stop 5 replaced with ${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName}. Click ${activeDispatchEdit.kind === "skip" ? "Undo" : "Revert"} to try Stop 5 → ${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName}, or Replay Demo.`,
+      usesInlineCallout: false,
       isOffScript: true,
       isRoutingError: false,
     };
@@ -611,6 +630,7 @@ export function deriveGuidedDemoState(params: {
         targetControl: null,
         message:
           "Select Stop 5 (Rosemary Elementary School) in the Replace panel, or close it and pick Stop 5 on the map.",
+        usesInlineCallout: false,
         isOffScript: true,
         isRoutingError: false,
       };
@@ -623,6 +643,7 @@ export function deriveGuidedDemoState(params: {
         stepId: "ch3_choose_landmark",
         targetControl: "landmark_sjcc",
         message: `Choose ${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName} in the Replace panel to preview the moved delivery on the map.`,
+        usesInlineCallout: false,
         isOffScript: false,
         isRoutingError: false,
       };
@@ -635,6 +656,7 @@ export function deriveGuidedDemoState(params: {
       targetControl: "replace_apply",
       message:
         "Click Apply Replacement (Live) to recalculate Legs 5 & 6 and see how Safeway's break allowance changes.",
+      usesInlineCallout: false,
       isOffScript: false,
       isRoutingError: false,
     };
@@ -648,6 +670,7 @@ export function deriveGuidedDemoState(params: {
       targetControl: "stop5_replace",
       message:
         "Click Replace Stop 5 in the popup to pick a replacement landmark in the sidebar.",
+      usesInlineCallout: false,
       isOffScript: false,
       isRoutingError: false,
     };
@@ -660,6 +683,7 @@ export function deriveGuidedDemoState(params: {
     stepId: "ch3_select_stop5",
     targetControl: "stop5_select",
     message: `Stop 6 is back and Safeway is Tight (${availLabel}) again. Now select Stop 5 (Rosemary) on the map or in the itinerary to see a stop replacement.`,
+    usesInlineCallout: false,
     isOffScript: false,
     isRoutingError: false,
   };

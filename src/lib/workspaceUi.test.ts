@@ -11,6 +11,7 @@ import {
   type RouteFetcher,
 } from "@/lib/replaceDelivery";
 import {
+  DEMO_STOP6_CALLOUT_COPY,
   GUIDED_DEMO_COMPLETE_COPY,
   PLANNER_DEFAULT_BUDGET,
   ROUTE_LOAD_FILTER_RESET,
@@ -453,6 +454,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch1Preview?.progressLabel).toBe("1 of 3");
     expect(ch1Preview?.stepId).toBe("ch1_preview_safeway");
     expect(ch1Preview?.targetControl).toBe("safeway_preview");
+    expect(ch1Preview?.usesInlineCallout).toBe(false);
 
     const ch1Add = deriveGuidedDemoState({
       ...baseArgs,
@@ -462,9 +464,10 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch1Add?.progressLabel).toBe("1 of 3");
     expect(ch1Add?.stepId).toBe("ch1_add_safeway");
     expect(ch1Add?.targetControl).toBe("safeway_add");
+    expect(ch1Add?.usesInlineCallout).toBe(false);
     expect(ch1Add?.message).toContain("9 min 37 sec");
 
-    // --- CHAPTER 2: Skip Stop 6 & Undo ---
+    // --- CHAPTER 2: Skip Stop 6 & Undo (spotlight handoff) ---
     const ch2Select = deriveGuidedDemoState({
       ...baseArgs,
       stage: "ch2_skip_and_undo",
@@ -473,7 +476,11 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch2Select?.progressLabel).toBe("2 of 3");
     expect(ch2Select?.stepId).toBe("ch2_select_stop6");
     expect(ch2Select?.targetControl).toBe("stop6_select");
-    expect(ch2Select?.message).toContain("9 min 37 sec");
+    expect(ch2Select?.usesInlineCallout).toBe(true);
+    expect(ch2Select?.message).toBe(DEMO_STOP6_CALLOUT_COPY);
+    expect(ch2Select?.message).toBe(
+      "Dispatch canceled Stop 6. Select the highlighted stop."
+    );
 
     const ch2ClickSkip = deriveGuidedDemoState({
       ...baseArgs,
@@ -484,6 +491,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     });
     expect(ch2ClickSkip?.stepId).toBe("ch2_click_skip");
     expect(ch2ClickSkip?.targetControl).toBe("stop6_skip");
+    expect(ch2ClickSkip?.usesInlineCallout).toBe(true);
 
     const ch2ApplySkip = deriveGuidedDemoState({
       ...baseArgs,
@@ -494,6 +502,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     });
     expect(ch2ApplySkip?.stepId).toBe("ch2_apply_skip");
     expect(ch2ApplySkip?.targetControl).toBe("stop6_apply_skip");
+    expect(ch2ApplySkip?.usesInlineCallout).toBe(true);
 
     // Live routing failure must NEVER advance or mark complete
     const ch2Failed = deriveGuidedDemoState({
@@ -506,6 +515,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     });
     expect(ch2Failed?.stepId).toBe("routing_failed");
     expect(ch2Failed?.isRoutingError).toBe(true);
+    expect(ch2Failed?.usesInlineCallout).toBe(false);
     expect(ch2Failed?.stage).toBe("ch2_skip_and_undo");
 
     // Successful Skip of Stop 6 guides to Undo with calculated ~13 minutes
@@ -537,6 +547,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch2Undo?.progressLabel).toBe("2 of 3");
     expect(ch2Undo?.stepId).toBe("ch2_undo_skip");
     expect(ch2Undo?.targetControl).toBe("dispatch_undo");
+    expect(ch2Undo?.usesInlineCallout).toBe(false);
     expect(ch2Undo?.message).toContain("about 13 minutes");
     expect(ch2Undo?.stage).not.toBe("complete");
 
@@ -549,6 +560,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch3Select?.progressLabel).toBe("3 of 3");
     expect(ch3Select?.stepId).toBe("ch3_select_stop5");
     expect(ch3Select?.targetControl).toBe("stop5_select");
+    expect(ch3Select?.usesInlineCallout).toBe(false);
     expect(ch3Select?.message).toContain("Stop 6 is back");
 
     const ch3ClickReplace = deriveGuidedDemoState({
