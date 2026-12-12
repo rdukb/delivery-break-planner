@@ -188,7 +188,7 @@ export function HeaderBar({
           </button>
         </div>
 
-        {/* Budget Controls: Overall Slack + Min Stop (gently de-emphasized during walkthrough) */}
+        {/* Budget Controls: Extra time budget + Minimum break (gently de-emphasized during walkthrough) */}
         <div
           className={`flex flex-wrap items-center gap-2 transition-opacity ${
             isDemoMode
@@ -196,8 +196,11 @@ export function HeaderBar({
               : ""
           }`}
         >
-          {/* Slack Budget Control */}
-          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-1">
+          {/* Extra Time Budget Control */}
+          <div
+            title="Extra time for the detour and the break."
+            className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-1"
+          >
             <div className="flex items-center gap-1">
               <Clock
                 className="h-3.5 w-3.5 text-slate-500"
@@ -205,15 +208,16 @@ export function HeaderBar({
               />
               <label
                 htmlFor="slack-budget-slider"
+                data-testid="extra-time-budget-label"
                 className="text-[11px] font-semibold text-slate-700 whitespace-nowrap"
               >
-                {activeDispatchEdit ? "Original Slack" : "Overall Slack"}
+                Extra time budget
               </label>
             </div>
             <div
               className="flex items-center gap-1"
               role="group"
-              aria-label="Schedule slack presets"
+              aria-label="Extra time budget presets"
             >
               {SLACK_PRESETS.map((preset) => {
                 const active = slackMin === preset;
@@ -245,12 +249,16 @@ export function HeaderBar({
                 onChange={(e) => onSlackMinChange(Number(e.target.value))}
                 className="h-1.5 w-16 sm:w-20 cursor-pointer accent-blue-600"
               />
-              <span className="min-w-[2.9rem] text-right text-[11px] font-bold text-slate-900 tabular-nums">
+              <span
+                data-testid="extra-time-budget-value"
+                className="min-w-[2.9rem] text-right text-[11px] font-bold text-slate-900 tabular-nums"
+              >
                 {slackMin} min
               </span>
             </div>
             {activeDispatchEdit && (
               <span
+                data-testid="effective-budget-left"
                 className={`cursor-default select-none pl-1 text-[11px] font-bold tabular-nums ${
                   effectiveSlackSec <= 0
                     ? "text-rose-800"
@@ -267,18 +275,19 @@ export function HeaderBar({
             )}
           </div>
 
-          {/* Minimum Break Duration Control */}
+          {/* Minimum Break Control */}
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-1">
             <label
               htmlFor="min-stop-select"
+              data-testid="minimum-break-label"
               className="text-[11px] font-semibold text-slate-700 whitespace-nowrap"
             >
-              Minimum break duration
+              Minimum break
             </label>
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                aria-label="Decrease minimum break duration"
+                aria-label="Decrease minimum break"
                 disabled={minStopMin <= 5}
                 onClick={() => onMinStopMinChange(Math.max(5, minStopMin - 1))}
                 className="flex h-5.5 w-5.5 items-center justify-center rounded border border-slate-300 bg-white text-xs font-bold text-slate-800 shadow-2xs hover:bg-slate-100 hover:border-slate-400 disabled:opacity-40"
@@ -299,7 +308,7 @@ export function HeaderBar({
               </select>
               <button
                 type="button"
-                aria-label="Increase minimum break duration"
+                aria-label="Increase minimum break"
                 disabled={minStopMin >= 15}
                 onClick={() => onMinStopMinChange(Math.min(15, minStopMin + 1))}
                 className="flex h-5.5 w-5.5 items-center justify-center rounded border border-slate-300 bg-white text-xs font-bold text-slate-800 shadow-2xs hover:bg-slate-100 hover:border-slate-400 disabled:opacity-40"

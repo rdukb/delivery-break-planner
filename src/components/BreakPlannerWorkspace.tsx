@@ -1637,7 +1637,7 @@ export function BreakPlannerWorkspace({
                   <strong className="font-semibold text-slate-600">
                     Fits budget
                   </strong>{" "}
-                  checks overall schedule slack only—per-stop delivery
+                  checks your extra time budget only—per-stop delivery
                   appointment windows are not modeled.
                 </span>
               </p>
@@ -1696,9 +1696,9 @@ export function BreakPlannerWorkspace({
                       <strong className="font-semibold">
                         {Math.max(0, Math.round(effectiveSlackSec / 60))} min
                       </strong>{" "}
-                      slack. Rather than recommending a least-bad stop, adjust
-                      your slack or minimum stop time—or skip a cancelled
-                      delivery to free up time.
+                      extra time budget. Rather than recommending a least-bad
+                      stop, adjust your extra time budget or minimum break—or
+                      skip a cancelled delivery to free up time.
                     </p>
                   </div>
                 )}

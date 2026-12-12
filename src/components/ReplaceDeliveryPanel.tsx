@@ -271,7 +271,7 @@ export function ReplaceDeliveryPanel({
             {breakOnChangedLeg && activeBreakName
               ? `, and rechecks ${activeBreakName} on Leg ${activeBreakLegIndex}.`
               : activeBreakName
-                ? `. ${activeBreakName} on unchanged Leg ${activeBreakLegIndex} will be rechecked against the updated slack.`
+                ? `. ${activeBreakName} on unchanged Leg ${activeBreakLegIndex} will be rechecked against the updated budget.`
                 : "."}
           </div>
         )}

@@ -228,7 +228,7 @@ export function ItineraryStrip({
         >
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
             <span className="tabular-nums font-semibold truncate">
-              Finish target: {originalSlackMin}m slack →{" "}
+              Finish target: {originalSlackMin}m budget →{" "}
               <strong>
                 {effectiveSlackSec <= 0
                   ? "0m left"
@@ -283,7 +283,7 @@ export function ItineraryStrip({
           {isBreakdownExpanded && (
             <div className="mt-1.5 grid grid-cols-1 gap-0.5 border-t border-current/15 pt-1.5 text-[11px] tabular-nums">
               <div className="flex items-center justify-between">
-                <span className="opacity-80">Original slack:</span>
+                <span className="opacity-80">Extra time budget:</span>
                 <span className="font-semibold">{originalSlackMin} min</span>
               </div>
               <div className="flex items-center justify-between">
@@ -297,10 +297,10 @@ export function ItineraryStrip({
                 </span>
               </div>
               <div className="flex items-center justify-between font-bold">
-                <span>Slack left for break:</span>
+                <span>Time budget left:</span>
                 <span>
                   {effectiveSlackSec <= 0
-                    ? "0 min slack left vs. original finish target"
+                    ? "0 min left vs. original finish target"
                     : `${effectiveSlackMins} min`}
                 </span>
               </div>
