@@ -235,7 +235,7 @@ export function CandidateInspector({
                                 aria-hidden="true"
                               />
                             )}
-                            Check live
+                            Check cache
                           </button>
                         ) : (
                           <FitStatusLabel status={legOpt.status} compact />

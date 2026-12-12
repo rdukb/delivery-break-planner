@@ -102,9 +102,9 @@ export function HeaderBar({
 
   const routingSummaryText =
     activeDispatchEdit?.kind === "replace"
-      ? `Live OSRM · Leg ${activeDispatchEdit.changedLegIndices[0]} & Leg ${activeDispatchEdit.changedLegIndices[1]} (${activeDispatchEdit.liveCallsMade} ${activeDispatchEdit.liveCallsMade === 1 ? "live call" : "live calls"})`
+      ? `Cached OSRM · Leg ${activeDispatchEdit.changedLegIndices[0]} & Leg ${activeDispatchEdit.changedLegIndices[1]}`
       : activeDispatchEdit?.kind === "skip"
-        ? `Live OSRM · Stop ${activeDispatchEdit.skippedStop.code} skipped, ${activeDispatchEdit.prevStop.code}→${activeDispatchEdit.nextStop.code} (${activeDispatchEdit.liveCallsMade} ${activeDispatchEdit.liveCallsMade === 1 ? "live call" : "live calls"})`
+        ? `Cached OSRM · Stop ${activeDispatchEdit.skippedStop.code} skipped, ${activeDispatchEdit.prevStop.code}→${activeDispatchEdit.nextStop.code}`
         : "OSRM Driving Routes · Offline Cache";
 
   return (
@@ -415,7 +415,7 @@ export function HeaderBar({
                 }`}
                 aria-hidden="true"
               />
-              <span>{activeDispatchEdit ? "Live OSRM" : "Data & routing"}</span>
+              <span>{activeDispatchEdit ? "Cached OSRM" : "Data & routing"}</span>
               <Info className="h-3 w-3 opacity-70" aria-hidden="true" />
             </button>
 
@@ -464,7 +464,7 @@ export function HeaderBar({
                     </dt>
                     <dd className="text-slate-700">{routingSummaryText}</dd>
                     <dd className="text-slate-500">
-                      Drive times are OSRM estimates without live traffic.
+                      Drive times are cached OSRM estimates without live traffic.
                     </dd>
                   </div>
                   <div className="border-t border-slate-100 pt-1.5 text-[10px] text-slate-500">

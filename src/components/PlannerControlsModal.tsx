@@ -55,7 +55,7 @@ const DELIVERY_CONTROLS: readonly ControlReferenceItem[] = [
   {
     label: "Skip",
     description:
-      "Bridge directly around a canceled interior stop and recheck your break against the finish target.",
+      "Skip a stop if the new road route and any affected break detour are cached.",
     icon: (
       <SkipForward
         className="h-3.5 w-3.5 shrink-0 text-amber-800"
@@ -76,7 +76,7 @@ const DELIVERY_CONTROLS: readonly ControlReferenceItem[] = [
   {
     label: "Replace",
     description:
-      "Move an interior delivery to another landmark and recalculate only its two adjacent legs.",
+      "Move a stop if both new legs and any affected break detour are cached.",
     icon: (
       <ArrowRightLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
     ),

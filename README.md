@@ -1,6 +1,6 @@
 # Delivery Break Planner (Routebreak)
 
-**Find a break that fits before your route ends.** Routebreak keeps your deliveries in order and shows how much time a break would leave before your planned finish.
+**Choose a route and find a break that fits before you finish.** Routebreak keeps your deliveries in order and shows how much time a break would leave before your planned finish.
 
 ## Start at the route picker
 
@@ -21,11 +21,11 @@ Use **Back to routes** to return to the picker. Choosing a tile starts a fresh p
 
 ## Guided demo walkthrough
 
-Choose **Guided Demo** on the picker. The tour starts with no break added and highlights each control in turn.
+Choose **Guided Demo** on the picker. The tour starts with no break added. It uses cached road routes for both delivery changes. Safeway stays on Leg 9 throughout.
 
 1. **Add a break.** Find **Safeway** at 1305 S Winchester Blvd on Leg 9. Select **Preview**, then **Add Break**. The detour adds about 2 minutes of driving, leaving **9 min 37 sec** for the break. That is **Tight** against the 10-minute minimum.
-2. **Skip and undo.** Select **Stop 6** (Campbell Community Center) on the map or in **Fixed Itinerary**. Choose **Skip Stop 6**, then **Apply Skip**. Driving directly from Stop 5 to Stop 7 saves about 3 minutes. The same Safeway break now **Fits budget** with about 13 minutes available. Select **Undo** to restore Stop 6.
-3. **Replace and revert.** Select **Stop 5** (Rosemary Elementary School), choose **Replace Stop 5**, keep **Campbell Park** selected and choose **Apply Replacement**. About 5 more minutes of driving leaves roughly 4 minutes for Safeway. Select **Revert** to restore Stop 5 and reach **Walkthrough complete**.
+2. **Skip and undo.** Select **Stop 6** (Campbell Community Center) on the map or in **Fixed Itinerary**. Choose **Skip Stop 6**, then **Apply Skip**. Driving directly from Stop 5 to Stop 7 saves about 3 minutes. The same Safeway break now **Fits budget** with about 13 minutes available. Select **Undo** to restore Stop 6 and return to **Tight** (9 min 37 sec).
+3. **Replace and revert.** Select **Stop 5** (Rosemary Elementary School), choose **Replace Stop 5**, keep **Campbell Park** selected and choose **Apply Replacement**. About 5 more minutes of driving leaves roughly 4 minutes for Safeway. Select **Revert** to restore Stop 5 and the original 9 min 37 sec, then look for **Walkthrough complete**.
 
 Choose **Back to routes** to return to the **Guided Demo** tile or **Replay Demo** to restart. Both actions are available throughout the tour.
 
@@ -35,12 +35,24 @@ Choose **Back to routes** to return to the **Guided Demo** tile or **Replay Demo
 
 - Adjust **Extra time budget** to set the time available for both the detour and the break. Set **Minimum break** to the shortest useful stop.
 - Filter by category or leg, or search by place name. Choose **Preview** to see a detour on the map, then **Add Break** to include it in your itinerary.
-- Use **Fit Route** to bring the delivery stops back into view. Open **Help** for a guide to the controls or **Data & routing** for sources and driving estimates. The latter reads **Live OSRM** after a delivery change.
+- Use **Fit Route** to bring the delivery stops back into view. Open **Help** for a guide to the controls or **Data & routing** for sources and driving estimates. After a delivery change, this control reads **Cached OSRM**.
 - See [Design decisions](docs/DESIGN_DECISIONS.md) for how the finish target and delivery changes affect your available time.
+
+### Available delivery changes
+
+These edits have cached road routes. An added or previewed break on an affected leg also needs a cached detour through that exact place.
+
+| Planner route | Stops you can skip | Stop you can replace with Campbell Park |
+| --- | --- | --- |
+| 10-stop | 6 | 5 |
+| 8-stop | None | 4 |
+| 12-stop | 1, 3 or 10 | 7 |
+
+If a required route is missing, the planner explains that it cannot recalculate the edit in this build. Your route, break and settings stay unchanged.
 
 ### Limits and caveats
 
-- **No live traffic:** Drive times are OSRM road estimates. Opening a tile makes no routing calls. Applying **Skip** or **Replace** queries live OSRM for the affected legs, so results can vary. If routing fails, your previous plan stays in place. Basemap tiles still require internet.
+- **Cached road estimates.** Routebreak uses precomputed OSRM road geometry and driving times. Planning and delivery changes make no outbound routing requests. Drive times exclude live traffic. The basemap still needs an internet connection.
 - **Overall finish target only:** **Fits budget** checks overall schedule slack against the planned finish; per-stop appointment windows are not modeled.
 - **Unconfirmed venue details:** Restroom access, live daily hours, parking difficulty, and queue length are unverified in Overture Places.
 - **Single active edit:** Only one dispatch edit is active at a time (a new **Skip** or **Replace** supersedes the prior one).
@@ -72,5 +84,5 @@ Then open [http://localhost:3000](http://localhost:3000). For architecture, test
 ### Data attribution
 
 - **Places:** [Overture Maps Foundation](https://overturemaps.org/) Places (`release 2026-11-18.0`, v2.0.0 schema, Campbell / West San Jose extract in [`data/overture_places_campbell.geojson`](data/overture_places_campbell.geojson)) — multi-licensed under [`CDLA-Permissive-2.0`](licenses/CDLA-PERMISSIVE-2.0.txt) (Overture, Meta, Microsoft, BrightQuery, DAC, Uberall), [`Apache-2.0`](licenses/APACHE-2.0.txt) with [`Foursquare NOTICE`](licenses/FOURSQUARE-NOTICE.txt) (Foursquare, © Foursquare Labs, Inc.), and `CC0-1.0` (AllThePlaces).
-- **Routing & Basemap:** [OSRM](https://project-osrm.org/) on [OpenStreetMap](https://www.openstreetmap.org/copyright) (`ODbL-1.0`) road data; [OpenFreeMap](https://openfreemap.org/) Liberty tiles (with CARTO Positron fallback) rendered in [MapLibre GL JS](https://maplibre.org/).
+- **Routing & basemap.** [OSRM](https://project-osrm.org/) driving estimates use road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (`ODbL-1.0`). [MapLibre GL JS](https://maplibre.org/) renders [OpenFreeMap](https://openfreemap.org/) Liberty tiles with a CARTO Positron fallback. [Report a map issue](https://www.openstreetmap.org/fixthemap).
 - **Full notices & license texts:** [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

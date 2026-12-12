@@ -7,6 +7,7 @@ import type {
   LegIndex,
   LngLat,
   PresetId,
+  RouteSourceMode,
 } from "@/types/planner";
 import type { OsrmRouteResult } from "@/lib/osrm";
 
@@ -21,8 +22,7 @@ export interface UncachedReplacementLandmark {
 
 /**
  * Curated real public landmarks in the Campbell / West San Jose area.
- * Guaranteed NOT to exist in data/route_cache_campbell.json or
- * data/route_cache_campbell_10.json — every replacement genuinely requires live OSRM routing.
+ * IDs are stable even when an exact road leg is available in the edit cache.
  */
 export const UNCACHED_REPLACEMENT_LANDMARKS: readonly UncachedReplacementLandmark[] =
   [
@@ -32,7 +32,7 @@ export const UNCACHED_REPLACEMENT_LANDMARKS: readonly UncachedReplacementLandmar
       shortName: "Campbell Park",
       address: "601 E Campbell Ave, Campbell, CA",
       coordinates: [-121.939384, 37.285704],
-      note: "East Campbell · typically adds +5 to +6 min driving",
+      note: "East Campbell",
     },
     {
       id: "uncached-sjcc",
@@ -40,7 +40,7 @@ export const UNCACHED_REPLACEMENT_LANDMARKS: readonly UncachedReplacementLandmar
       shortName: "SJ City College",
       address: "2100 Moorpark Ave, San Jose, CA",
       coordinates: [-121.92712, 37.313909],
-      note: "East of CA-17 · typically adds +7 to +9 min driving",
+      note: "East of CA-17",
     },
     {
       id: "uncached-jdm-park",
@@ -48,7 +48,7 @@ export const UNCACHED_REPLACEMENT_LANDMARKS: readonly UncachedReplacementLandmar
       shortName: "J.D. Morgan Park",
       address: "540 W Rincon Ave, Campbell, CA",
       coordinates: [-121.959228, 37.284183],
-      note: "South Campbell · typically adds +2 to +3 min driving",
+      note: "South Campbell",
     },
   ] as const;
 
@@ -127,12 +127,8 @@ export function getInteriorDeliveryStops(
 }
 
 /**
- * Atomically executes a live delivery stop replacement for an interior stop.
- * - Queries ONLY the 2 adjacent road legs: Leg k (Prev -> R) and Leg k+1 (R -> Next).
- * - If an active or previewed break sits on Leg k or Leg k+1, includes 1 live OSRM call
- *   for that break's modified leg in the same atomic transaction.
- * - Makes 0 calls for unchanged legs and 0 calls for breaks on unchanged legs.
- * - If ANY required live call fails, aborts atomically with ok: false (never falls back to straight-line).
+ * Resolve changed legs and affected break detours as one transaction.
+ * If any route is unavailable the caller keeps the previous plan.
  */
 export async function executeReplaceDelivery(params: {
   stops: readonly FixedStop[];
@@ -141,6 +137,7 @@ export async function executeReplaceDelivery(params: {
   replacementLandmark: UncachedReplacementLandmark;
   affectedBreaks?: readonly BreakWaypointForRecalc[];
   routeFetcher: RouteFetcher;
+  routeSource?: RouteSourceMode;
 }): Promise<ReplaceDeliveryResult> {
   const {
     stops,
@@ -196,7 +193,7 @@ export async function executeReplaceDelivery(params: {
     }
   }
 
-  const totalCalls = 2 + uniqueBreaksOnChangedLegs.length;
+  const liveCalls = params.routeSource === "cached" ? 0 : 2 + uniqueBreaksOnChangedLegs.length;
 
   // Execute ONLY the 2 adjacent baseline legs (+ any break sitting on those 2 legs) atomically
   const [newPrevRes, newNextRes, ...breakResults] = await Promise.all([
@@ -222,16 +219,16 @@ export async function executeReplaceDelivery(params: {
   if (!newPrevRes.ok) {
     return {
       ok: false,
-      error: `Replacement not applied — live OSRM routing failed for Leg ${legKIndex} (${newPrevRes.error}). Your original route and break plan were kept unchanged.`,
-      liveCallsAttempted: totalCalls,
+      error: `Replacement not applied — routing failed for Leg ${legKIndex} (${newPrevRes.error}). Your original route and break plan were kept unchanged.`,
+      liveCallsAttempted: liveCalls,
     };
   }
 
   if (!newNextRes.ok) {
     return {
       ok: false,
-      error: `Replacement not applied — live OSRM routing failed for Leg ${legKPlus1Index} (${newNextRes.error}). Your original route and break plan were kept unchanged.`,
-      liveCallsAttempted: totalCalls,
+      error: `Replacement not applied — routing failed for Leg ${legKPlus1Index} (${newNextRes.error}). Your original route and break plan were kept unchanged.`,
+      liveCallsAttempted: liveCalls,
     };
   }
 
@@ -242,8 +239,8 @@ export async function executeReplaceDelivery(params: {
     if (!brkRes || !brkRes.ok) {
       return {
         ok: false,
-        error: `Replacement not applied — live OSRM routing failed while rechecking your active break on Leg ${brk.legIndex} (${brkRes ? brkRes.error : "unknown error"}). Your original route and break plan were kept unchanged.`,
-        liveCallsAttempted: totalCalls,
+        error: `Replacement not applied — routing failed while rechecking your active break on Leg ${brk.legIndex} (${brkRes ? brkRes.error : "unknown error"}). Your original route and break plan were kept unchanged.`,
+        liveCallsAttempted: liveCalls,
       };
     }
 
@@ -314,7 +311,7 @@ export async function executeReplaceDelivery(params: {
       oldAdjacentDurationSec,
       newAdjacentDurationSec,
       replacementDeltaSec,
-      liveCallsMade: totalCalls,
+      liveCallsMade: liveCalls,
       recalculatedBreakRoutes,
       appliedAt: new Date().toISOString(),
     },
@@ -324,7 +321,7 @@ export async function executeReplaceDelivery(params: {
 /**
  * Produces the updated fixed stops array (preserving exact stop order and codes),
  * updated leg labels, updated baseline legs, and updated candidate cache entries
- * where stale detours on the 2 replaced legs are invalidated unless explicitly live-recalculated.
+ * where stale detours on the 2 replaced legs are invalidated unless explicitly recalculated.
  */
 export function buildEffectiveRouteWithReplacement(params: {
   baseStops: readonly FixedStop[];
@@ -393,7 +390,7 @@ export function buildEffectiveRouteWithReplacement(params: {
     Math.round(baselineLegs.reduce((sum, l) => sum + l.durationSec, 0) * 10) /
     10;
 
-  // 4. Invalidate stale cached detour times on the 2 changed legs (unless freshly live-routed),
+  // 4. Invalidate stale cached detour times on the 2 changed legs (unless routed with matching waypoints),
   //    while preserving all unchanged-leg cached routes untouched (0 OSRM calls).
   const candidates: CachedCandidateEntry[] = baseCandidates.map((entry) => {
     const updatedLegRoutes: Record<number, CandidateLegRoute> = {

@@ -7,6 +7,7 @@ import type {
   LegIndex,
   LngLat,
   PresetId,
+  RouteSourceMode,
 } from "@/types/planner";
 import {
   makeBreakLegKey,
@@ -66,14 +67,8 @@ export type SkipDeliveryResult =
     };
 
 /**
- * Atomically executes a live delivery stop skip for an interior stop k (Prev -> Stop_k -> Next):
- * - Queries ONLY 1 live OSRM call for the bridged leg Prev -> Next when no active/previewed
- *   break sits on the 2 removed legs.
- * - Makes 0 extra calls for unchanged legs or breaks sitting on unchanged legs.
- * - If an active or previewed break B sits on either removed leg (Prev->Stop_k or Stop_k->Next),
- *   includes 1 live OSRM call for Prev -> B -> Next in the same atomic transaction.
- * - If ANY live call fails, aborts atomically (ok: false), keeping the previous plan untouched
- *   and never substituting straight-line distance.
+ * Resolve changed legs and affected break detours as one transaction.
+ * If any route is unavailable the caller keeps the previous plan.
  */
 export async function executeSkipDelivery(params: {
   stops: readonly FixedStop[];
@@ -81,6 +76,7 @@ export async function executeSkipDelivery(params: {
   stopIndex: number;
   affectedBreaks?: readonly BreakWaypointForRecalc[];
   routeFetcher: RouteFetcher;
+  routeSource?: RouteSourceMode;
 }): Promise<SkipDeliveryResult> {
   const {
     stops,
@@ -144,7 +140,7 @@ export async function executeSkipDelivery(params: {
     }
   }
 
-  const totalCalls = 1 + uniqueBreaksOnRemovedLegs.length;
+  const liveCalls = params.routeSource === "cached" ? 0 : 1 + uniqueBreaksOnRemovedLegs.length;
 
   const [bridgedRes, ...breakResults] = await Promise.all([
     routeFetcher([prevStop.coordinates, nextStop.coordinates]),
@@ -161,8 +157,8 @@ export async function executeSkipDelivery(params: {
   if (!bridgedRes.ok) {
     return {
       ok: false,
-      error: `Skip not applied — live OSRM routing failed while bridging Stop ${prevStop.code} → Stop ${nextStop.code} (${bridgedRes.error}). Your original route and break plan were kept unchanged.`,
-      liveCallsAttempted: totalCalls,
+      error: `Skip not applied — routing failed while bridging Stop ${prevStop.code} → Stop ${nextStop.code} (${bridgedRes.error}). Your original route and break plan were kept unchanged.`,
+      liveCallsAttempted: liveCalls,
     };
   }
 
@@ -173,8 +169,8 @@ export async function executeSkipDelivery(params: {
     if (!brkRes || !brkRes.ok) {
       return {
         ok: false,
-        error: `Skip not applied — live OSRM routing failed while rechecking your break on the bridged leg ${prevStop.code} → ${nextStop.code} (${brkRes ? brkRes.error : "unknown error"}). Your original route and break plan were kept unchanged.`,
-        liveCallsAttempted: totalCalls,
+        error: `Skip not applied — routing failed while rechecking your break on the bridged leg ${prevStop.code} → ${nextStop.code} (${brkRes ? brkRes.error : "unknown error"}). Your original route and break plan were kept unchanged.`,
+        liveCallsAttempted: liveCalls,
       };
     }
 
@@ -232,7 +228,7 @@ export async function executeSkipDelivery(params: {
       oldAdjacentDurationSec,
       newBridgedDurationSec,
       skipDeltaSec,
-      liveCallsMade: totalCalls,
+      liveCallsMade: liveCalls,
       recalculatedBreakRoutes,
       appliedAt: new Date().toISOString(),
     },
@@ -242,10 +238,10 @@ export async function executeSkipDelivery(params: {
 /**
  * Produces the updated route view after skipping Stop k:
  * - Preserves ALL original stops and their original stop codes (1..N) without renumbering.
- * - Replaces removed legs k and k+1 with the single live bridged leg (legIndex = k, Prev -> Next).
+ * - Replaces removed legs k and k+1 with the single bridged leg (legIndex = k, Prev -> Next).
  * - Keeps all unchanged legs at their exact original legIndex values with cached durations/geometries.
  * - Invalidates stale cached detours referencing the skipped stop on removed legs k & k+1,
- *   unless freshly live-routed on the bridged leg.
+ *   unless routed with matching waypoints on the bridged leg.
  */
 export function buildEffectiveRouteWithSkip(params: {
   baseStops: readonly FixedStop[];

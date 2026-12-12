@@ -52,7 +52,7 @@ export function SkipDeliveryPanel({
 
   return (
     <section
-      aria-label="Skip interior delivery stop via live OSRM"
+      aria-label="Skip interior delivery stop using cached routes"
       className="shrink-0 rail-scroll max-h-[38vh] overflow-y-auto border-b-2 border-indigo-600 bg-indigo-50/40 px-3.5 py-2.5 space-y-2"
     >
       <div className="flex items-start justify-between gap-2">
@@ -65,7 +65,7 @@ export function SkipDeliveryPanel({
             Skip Delivery Stop
           </h3>
           <span className="rounded-full border border-indigo-200 bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800">
-            Live OSRM
+            Cached OSRM
           </span>
         </div>
         <button
@@ -118,17 +118,15 @@ export function SkipDeliveryPanel({
       {prevStop && targetStop && nextStop && (
         <div className="rounded-md border border-indigo-200 bg-white/90 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700">
           <strong className="font-semibold text-indigo-900">
-            Live OSRM:
+            Requires a cached route
           </strong>{" "}
-          bridges{" "}
+          for{" "}
           <strong className="font-semibold text-slate-900">
             Stop {prevStop.code} → Stop {nextStop.code}
           </strong>{" "}
-          ({prevStop.shortName} → {nextStop.shortName},{" "}
-          {breakOnRemovedLeg ? "2 live calls" : "1 live call"}) and keeps
-          original finish target
+          ({prevStop.shortName} → {nextStop.shortName}). Your finish target stays fixed
           {breakOnRemovedLeg && activeBreakName
-            ? `, atomically re-anchoring ${activeBreakName} onto ${prevStop.code} → ${nextStop.code}.`
+            ? `. The detour to ${activeBreakName} must also be cached.`
             : activeBreakName
               ? `. ${activeBreakName} on unchanged Leg ${activeBreakLegIndex} will be rechecked offline against the updated slack.`
               : "."}
@@ -186,7 +184,7 @@ export function SkipDeliveryPanel({
           ) : (
             <>
               <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
-              Apply Skip (Live)
+              Apply Skip
             </>
           )}
         </button>

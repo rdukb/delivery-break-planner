@@ -12,23 +12,25 @@ Built with **Next.js 15 (App Router, TypeScript)**, **Tailwind CSS v4**, **MapLi
 
 | Path | Responsibility |
 | --- | --- |
-| [`src/app/page.tsx`](../src/app/page.tsx) | Server entry point loading all bundled offline route caches from `data/` and passing them to the client workspace. |
-| [`src/app/api/route/route.ts`](../src/app/api/route/route.ts) | Server proxy to public OSRM used by live **Replace Delivery**, live **Skip Delivery**, and optional on-demand single-leg checks after a dispatch edit. |
-| [`src/app/api/evaluate/route.ts`](../src/app/api/evaluate/route.ts) | Evaluation API endpoint supporting cached preset loading and route evaluation. |
-| [`src/components/BreakPlannerWorkspace.tsx`](../src/components/BreakPlannerWorkspace.tsx) | Main viewport-locked split workspace orchestrating presets, offline JSON imports, break preview/add/remove state, and unified live dispatch edits. |
-| [`src/components/HeaderBar.tsx`](../src/components/HeaderBar.tsx) | Route preset switcher, **Import Route JSON** / **Download 10-Stop JSON**, **Overall Slack** & **Min Stop** controls, active break pill, and routing provenance indicator. |
+| [`src/app/page.tsx`](../src/app/page.tsx) | Loads baseline routes from `data/` for the client workspace. |
+| [`src/app/api/route/route.ts`](../src/app/api/route/route.ts) | Uses cached driving routes for delivery changes and candidate detour checks. |
+| [`src/app/api/evaluate/route.ts`](../src/app/api/evaluate/route.ts) | Evaluates candidates using bundled route data. |
+| [`src/components/RoutePicker.tsx`](../src/components/RoutePicker.tsx) | Entry point for the Guided Demo and three planner routes. |
+| [`src/components/BreakPlannerWorkspace.tsx`](../src/components/BreakPlannerWorkspace.tsx) | Starts a fresh plan for each selection or replay and manages break previews, added breaks and delivery changes. |
+| [`src/components/HeaderBar.tsx`](../src/components/HeaderBar.tsx) | **Back to routes**, **Extra time budget**, **Minimum break**, active break, routing information and **Help**. |
 | [`src/components/ItineraryStrip.tsx`](../src/components/ItineraryStrip.tsx) | Compact/Expanded fixed-order itinerary, one-line finish-target slack summary bar, and **Replace** / **Skip** triggers. |
-| [`src/components/ReplaceDeliveryPanel.tsx`](../src/components/ReplaceDeliveryPanel.tsx) & [`src/components/SkipDeliveryPanel.tsx`](../src/components/SkipDeliveryPanel.tsx) | Live dispatch-edit drawers with pre-apply map preview (`0` OSRM calls) and inline atomic failure alerts (`Retry` / `Cancel`). |
-| [`src/components/RouteMap.tsx`](../src/components/RouteMap.tsx) | MapLibre GL JS canvas using keyless OpenFreeMap Liberty vector tiles with automatic Carto Positron raster fallback. |
+| [`src/components/ReplaceDeliveryPanel.tsx`](../src/components/ReplaceDeliveryPanel.tsx) | Replacement selection, map preview and inline errors for unavailable edits. |
+| [`src/components/RouteMap.tsx`](../src/components/RouteMap.tsx) | Stop actions, skip confirmation and tour controls. MapLibre GL JS loads OpenFreeMap Liberty tiles with a CARTO Positron fallback. |
 | [`src/lib/evaluator.ts`](../src/lib/evaluator.ts) & [`src/lib/timeFormatting.ts`](../src/lib/timeFormatting.ts) | Cross-leg break insertion math, delivery-order-invariant timeline builder, and boundary-safe exact `min/sec` formatting. |
 | [`src/lib/routeImport.ts`](../src/lib/routeImport.ts) | Strict offline JSON validation (`schemaVersion`, `format`, `region`, Campbell / West SJ bounds, and canonical stop-order fingerprint matching). |
-| [`src/lib/replaceDelivery.ts`](../src/lib/replaceDelivery.ts) & [`src/lib/skipDelivery.ts`](../src/lib/skipDelivery.ts) | Adjacent-leg live OSRM orchestration, finish-target slack recalculation, active-break recheck, and atomic rollback helpers. |
-| [`src/data/itinerary.ts`](../src/data/itinerary.ts) & [`src/lib/routeCache.ts`](../src/lib/routeCache.ts) | Preset stop definitions, Overture coverage bounds, and cache loaders for all 5 bundled caches in `data/`. |
+| [`src/lib/cachedRouting.ts`](../src/lib/cachedRouting.ts) | Shared lookup for the planner and API. Matches the exact ordered waypoints of each road leg or detour against the bundled routes. |
+| [`src/lib/replaceDelivery.ts`](../src/lib/replaceDelivery.ts) & [`src/lib/skipDelivery.ts`](../src/lib/skipDelivery.ts) | Check all required road legs and break detours before applying a change, then recalculate the time available against the original finish target. |
+| [`src/data/itinerary.ts`](../src/data/itinerary.ts) & [`src/lib/routeCache.ts`](../src/lib/routeCache.ts) | Preset stops, Overture coverage bounds and loaders for the five baseline caches in `data/`. |
 
 ### Core Design Invariants
 
 - **Fixed delivery order:** Previewing, adding, removing, replacing, or skipping a stop never reorders remaining delivery stops; skipped stops retain original numbering on remaining stops.
-- **No straight-line drive fallback:** Straight-line distance is only used during offline cache generation to shortlist corridor candidates. Runtime routing failures return explicit errors and roll back dispatch edits atomically.
+- **No straight-line drive fallback:** Straight-line distance is only used during offline cache generation to shortlist corridor candidates. If any required leg or detour is missing, the edit fails before changing the route, break or settings. No public routing service is contacted.
 - **Exact second-level fit boundary:** Classification (`Fits budget`, `Tight`, `Over Budget`) runs on exact seconds (`time_left_sec` vs `min_stop_sec`), and formatting switches to exact minutes and seconds near cutoffs so displayed badges never contradict warnings.
 
 ---
@@ -41,7 +43,7 @@ Tested on **Node.js `v22.23.4`** (`npm 10.9.9`).
 # Install exact lockfile dependencies
 npm ci
 
-# Run all Vitest unit tests (8 suites)
+# Run all Vitest tests
 npm test
 
 # Watch mode during development
@@ -56,16 +58,25 @@ npm run build
 npm start
 ```
 
+### Local routing smoke test
+
+Open the local app at [localhost:3000](http://localhost:3000). In the browser’s Network panel, confirm that these flows call neither `/api/route` nor an external routing service. The planner calculates edits locally. The basemap can still fetch online tiles. The `cachedRouting.test.ts` suite separately checks that the API handlers make zero upstream requests.
+
+1. Choose **Guided Demo**. Follow the [walkthrough](../README.md#guided-demo-walkthrough) through **Revert**. The same Safeway break should go from **Tight** to **Fits budget** after Skip, return to **Tight** on Undo, lose more time after Replace and recover its original 9 min 37 sec on Revert. Choose **Replay Demo**, then **Back to routes**.
+2. Choose **12-stop route**, filter to Leg 2 and add **Bloom Bagels**. Skip Stop 1. The cached detour should keep the break on the new leg from Start to Stop 2. Choose **Undo** and confirm the break returns to Leg 2.
+3. With that break still added, try to skip Stop 2. Confirm the unavailable edit leaves the itinerary, break and both time settings unchanged.
+
 ### Test Suites (`src/lib/*.test.ts`)
 
+- [`cachedRouting.test.ts`](../src/lib/cachedRouting.test.ts) — Exact cached routes, unavailable edits and protection against external routing calls.
 - [`evaluator.test.ts`](../src/lib/evaluator.test.ts) — Fixed-order invariance, cross-leg selection, and `Fits` / `Tight` / `Over Budget` / `Route Unavailable` classification.
 - [`overture.test.ts`](../src/lib/overture.test.ts) — Real Overture GeoJSON parsing, category mapping, and metadata integrity.
-- [`routeImport.test.ts`](../src/lib/routeImport.test.ts) — Offline 10-stop JSON import (`0` `fetch` calls) and strict rejection of malformed, out-of-region, or modified routes.
-- [`sampleRoutes.test.ts`](../src/lib/sampleRoutes.test.ts) — Schema, bounds, `0`-fetch offline import, real GERS IDs, and decision invariants for the 8-, 10-, and 12-stop sample routes.
-- [`replaceDelivery.test.ts`](../src/lib/replaceDelivery.test.ts) — 2-leg live call count, fixed finish-target slack squeeze, active-break recheck, and atomic rollback.
-- [`skipDelivery.test.ts`](../src/lib/skipDelivery.test.ts) — 1-leg bridged live call count, saved-time slack expansion, active-break re-anchoring, atomic rollback, and zero-network Undo.
+- [`routeImport.test.ts`](../src/lib/routeImport.test.ts) — Offline validation of the 10-stop sample JSON and strict rejection of malformed, out-of-region, or modified routes.
+- [`sampleRoutes.test.ts`](../src/lib/sampleRoutes.test.ts) — Picker and header controls, schema, bounds, real GERS IDs and decision invariants for the 8-, 10-, and 12-stop sample routes.
+- [`replaceDelivery.test.ts`](../src/lib/replaceDelivery.test.ts) — Two adjacent legs, finish-target adjustment, active-break recheck and failure handling.
+- [`skipDelivery.test.ts`](../src/lib/skipDelivery.test.ts) — One bridged leg, saved time, active-break re-anchoring, failure handling and Undo.
 - [`timeFormatting.test.ts`](../src/lib/timeFormatting.test.ts) — Exact `min/sec` boundary formatting preventing contradictory rounding near `minStop` and `0s`.
-- [`workspaceUi.test.ts`](../src/lib/workspaceUi.test.ts) — Compact default on multi-stop routes, collapsed finish-target summary, pre-apply map preview state, and persistent Replace/Skip visibility.
+- [`workspaceUi.test.ts`](../src/lib/workspaceUi.test.ts) — Guided Demo progression, finish-target summary, map previews and delivery controls.
 
 ---
 
@@ -85,29 +96,24 @@ Inspect [`scripts/extract_overture.sql`](../scripts/extract_overture.sql) for th
 
 ## Regenerating Precomputed OSRM Caches
 
-All preset and sample route caches are committed under `data/` and bundled in `public/examples/`:
+The planner loads the committed road routes in `data/`. The sample JSON links below are optional references for stop order and settings. The picker loads the routes directly.
 
 | Route | Example JSON | Committed Cache |
 | --- | --- | --- |
-| 4-Stop Benchmark | *(built-in preset)* | [`data/route_cache_campbell.json`](../data/route_cache_campbell.json) |
-| 10-Stop Route | [`public/examples/campbell-10-delivery-route.json`](../public/examples/campbell-10-delivery-route.json) | [`data/route_cache_campbell_10.json`](../data/route_cache_campbell_10.json) |
+| 4-Stop Benchmark | *(internal benchmark)* | [`data/route_cache_campbell.json`](../data/route_cache_campbell.json) |
+| Guided Demo landmark loop | [`public/examples/campbell-10-delivery-route.json`](../public/examples/campbell-10-delivery-route.json) | [`data/route_cache_campbell_10.json`](../data/route_cache_campbell_10.json) |
 | 8-Stop Easy Choice | [`public/examples/campbell-8-stop-easy-choice.json`](../public/examples/campbell-8-stop-easy-choice.json) | [`data/route_cache_campbell_8_easy.json`](../data/route_cache_campbell_8_easy.json) |
 | 10-Stop Now or Later | [`public/examples/campbell-10-stop-now-or-later.json`](../public/examples/campbell-10-stop-now-or-later.json) | [`data/route_cache_campbell_10_tradeoff.json`](../data/route_cache_campbell_10_tradeoff.json) |
 | 12-Stop No Good Fit | [`public/examples/campbell-12-stop-no-good-fit.json`](../public/examples/campbell-12-stop-no-good-fit.json) | [`data/route_cache_campbell_12_nofit.json`](../data/route_cache_campbell_12_nofit.json) |
 
-To regenerate caches politely against public OSRM (`router.project-osrm.org`):
+[`data/route_cache_campbell_edits.json`](../data/route_cache_campbell_edits.json) adds only three directed routes for the demo. Skip uses Rosemary Elementary School → Campbell Library. Replace uses George C. Payne Elementary School → Campbell Park and Campbell Park → Campbell Community Center. Safeway stays on Leg 9, so its original cached detour still applies.
 
-```bash
-# Rebuild 4-stop and 10-stop preset caches
-npm run build:cache
-# Or target only the 10-stop preset:
-npx tsx scripts/build_route_cache.ts --preset=10
+Edits can reuse a baseline leg or break detour from any of the five route caches when every waypoint coordinate matches in order. Stop numbers alone are insufficient. See [available delivery changes](../README.md#available-delivery-changes) for the planner routes. Both routing and evaluation APIs reject `mode=live`.
 
-# Rebuild the 3 downloadable scenario JSONs and matching caches
-npx tsx scripts/build_sample_caches.ts
-```
+The existing cache preparation scripts make many external requests and overwrite their output files. They are separate from the app, tests and production build. Use them only with a routing source approved for the volume and request rate. Do not run them against the public demo server as a smoke test.
 
-Note: The three Replace Delivery landmarks (*Campbell Park*, *San Jose City College*, *John D. Morgan Park* in [`src/lib/replaceDelivery.ts`](../src/lib/replaceDelivery.ts)) are intentionally excluded from all route caches so live **Replace Delivery** always performs genuine live OSRM routing.
+- [`scripts/build_route_cache.ts`](../scripts/build_route_cache.ts) prepares the benchmark and Guided Demo baseline caches.
+- [`scripts/build_sample_caches.ts`](../scripts/build_sample_caches.ts) prepares the three planner route caches and sample JSON files.
 
 ---
 
@@ -117,4 +123,4 @@ Deploy directly from this repository with **zero environment variables or paid A
 
 1. Import the repository into Vercel (auto-detects the default Next.js framework preset), or run `npx vercel` from the project root.
 2. No build overrides are required (`next build` bundles the committed `data/*.json` caches and `public/examples/*.json` files).
-3. After deploying to production, verify the live URL in a **signed-out / incognito browser** (checking basemap loading, the 10-stop Safeway + Skip Stop 6 flow, and downloading/importing a sample JSON from `/examples/...`), then replace the live demo placeholder in [README.md](../README.md).
+3. To smoke-test an authorized deployment, open the route picker in a signed-out browser and repeat the local checks above.

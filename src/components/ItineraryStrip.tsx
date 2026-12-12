@@ -237,7 +237,7 @@ export function ItineraryStrip({
               <span className="font-normal opacity-85">
                 {activeDispatchEdit.kind === "replace"
                   ? `(${signedDeltaShort} drive on Leg ${activeDispatchEdit.changedLegIndices[0]} & ${activeDispatchEdit.changedLegIndices[1]})`
-                  : `(${signedDeltaShort} drive; Stop ${activeDispatchEdit.skippedStop.code} skipped, ${activeDispatchEdit.prevStop.code}→${activeDispatchEdit.nextStop.code} live)`}
+                  : `(${signedDeltaShort} drive; Stop ${activeDispatchEdit.skippedStop.code} skipped, ${activeDispatchEdit.prevStop.code}→${activeDispatchEdit.nextStop.code} cached)`}
               </span>
             </span>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -290,7 +290,7 @@ export function ItineraryStrip({
                 <span className="opacity-80">
                   {activeDispatchEdit.kind === "replace"
                     ? `Replacement impact (Stop ${activeDispatchEdit.replacementStop.code}: ${activeDispatchEdit.originalStop.shortName} → ${activeDispatchEdit.replacementStop.shortName}):`
-                    : `Skip impact (Stop ${activeDispatchEdit.skippedStop.code} skipped; ${activeDispatchEdit.prevStop.code}→${activeDispatchEdit.nextStop.code} bridged live):`}
+                    : `Skip impact (Stop ${activeDispatchEdit.skippedStop.code} skipped; ${activeDispatchEdit.prevStop.code}→${activeDispatchEdit.nextStop.code} cached):`}
                 </span>
                 <span className="font-semibold">
                   {formatSignedMinutes(editDeltaSec)} driving
@@ -341,7 +341,7 @@ export function ItineraryStrip({
                     Stop {activeDispatchEdit.replacementStop.code} →{" "}
                     {activeDispatchEdit.replacementStop.shortName} (Leg{" "}
                     {activeDispatchEdit.changedLegIndices[0]} &amp;{" "}
-                    {activeDispatchEdit.changedLegIndices[1]} live)
+                    {activeDispatchEdit.changedLegIndices[1]} cached)
                   </span>
                 </>
               )}
@@ -353,7 +353,7 @@ export function ItineraryStrip({
                   <span className="font-semibold text-indigo-800">
                     Stop {activeDispatchEdit.skippedStop.code} skipped (
                     {activeDispatchEdit.prevStop.code}→
-                    {activeDispatchEdit.nextStop.code} live)
+                    {activeDispatchEdit.nextStop.code} cached)
                   </span>
                 </>
               )}
@@ -640,7 +640,7 @@ export function ItineraryStrip({
                       </span>
                       {isLiveRecalculated && (
                         <span className="shrink-0 rounded bg-indigo-600 px-1 py-0.2 text-[9px] font-bold uppercase text-white">
-                          Live
+                          Cached
                         </span>
                       )}
                     </span>

@@ -29,8 +29,10 @@ stop_time_left_sec   = effective_slack_sec - break_added_drive_sec
 
 This keeps the driver honest about finishing on time instead of masking schedule creep after a route edit. Note that **Fits budget** checks overall finish-target slack only; per-stop appointment windows are not modeled.
 
-## 4. Refreshed routing does not mean live traffic
+## 4. Delivery changes require exact cached road routes
 
-Built-in presets and bundled JSON imports use precomputed OSRM road routes stored in `data/` (`0` network routing calls). When a user applies **Skip** or **Replace**, Routebreak calls OSRM live for **only the affected legs** (1 call for a bridged skip, 2 calls for a replacement, plus 1 call if an active break sits on an edited leg) and rolls back atomically on failure without ever substituting straight-line distance.
+Routebreak uses precomputed OSRM driving times and road geometry. A skip needs the direct route from the previous stop to the next. A replacement needs both legs through the new stop. If an added or previewed break lies on an affected leg, the planner also needs the route through that break in the correct direction. An old detour through different endpoints cannot be reused.
 
-Those refreshed requests reflect real road geometry for the edited stops, **not** live traffic, real-time congestion, or incident delays. All drive times remain OSRM road-network estimates, and venue details (restroom access, live daily hours, parking, and queue length) remain unconfirmed in Overture Places.
+The planner applies the edit only when all required routes are present. Otherwise it keeps the entire plan unchanged and explains the limitation. It never requests a public route or substitutes a straight-line estimate. The basemap still uses online tiles, and the cached estimates exclude traffic and incidents. Restroom access, hours, parking and queue lengths remain unverified.
+
+In the Guided Demo, Skip affects Legs 6 and 7 and Replace affects Legs 5 and 6. The Safeway detour on Leg 9 stays the same. The change in driving time adjusts the available break time through the finish-target calculation above.

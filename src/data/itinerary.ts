@@ -659,7 +659,7 @@ export const ROUTE_PRESETS: Record<PresetId, RoutePresetDefinition> = {
 };
 
 export function isValidPresetId(value: string | null | undefined): value is PresetId {
-  return Boolean(value && value in ROUTE_PRESETS);
+  return typeof value === "string" && Object.hasOwn(ROUTE_PRESETS, value);
 }
 
 export function getStopById(

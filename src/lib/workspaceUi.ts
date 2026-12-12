@@ -15,6 +15,7 @@ import {
   type ActiveDeliveryReplacement,
   type UncachedReplacementLandmark,
 } from "@/lib/replaceDelivery";
+import { classifyFitStatus } from "@/lib/evaluator";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 import type { StopActionMode } from "@/lib/stopSelection";
 import {
@@ -173,11 +174,11 @@ export function formatLongBreakTime(
 export function formatGuidedCh2AfterSkipCopy(
   timeLeftSec: number | null
 ): string {
-  const approxMin =
-    timeLeftSec !== null && Number.isFinite(timeLeftSec)
-      ? Math.max(1, Math.round(timeLeftSec / 60))
-      : 13;
-  return `Safeway now has about ${approxMin} ${approxMin === 1 ? "minute" : "minutes"} (Fits). Click Undo to bring Stop 6 back.`;
+  const minStopSec = SAMPLE_SCENARIO_CONFIG.minStopMin * 60;
+  const status = classifyFitStatus(timeLeftSec !== null, timeLeftSec, minStopSec);
+  const available = formatLongBreakTime(timeLeftSec, minStopSec);
+  const fit = status === "fits" ? " (Fits)" : status === "tight" ? " (Tight)" : "";
+  return `Safeway now has ${available}${fit}. Click Undo to bring Stop 6 back.`;
 }
 
 export function formatGuidedCh3AfterReplaceCopy(params: {
@@ -188,16 +189,10 @@ export function formatGuidedCh3AfterReplaceCopy(params: {
 }): string {
   const { beforeTimeLeftSec, afterTimeLeftSec, replacementDeltaSec, minStopSec } =
     params;
-  const beforeLabel =
-    beforeTimeLeftSec !== null
-      ? formatLongBreakTime(beforeTimeLeftSec, minStopSec)
-      : "9 min 37 sec";
-  const afterLabel =
-    afterTimeLeftSec !== null
-      ? formatBreakTimeLeftValue(afterTimeLeftSec, minStopSec)
-      : "Over budget";
+  const beforeLabel = formatLongBreakTime(beforeTimeLeftSec, minStopSec);
+  const afterLabel = formatBreakTimeLeftValue(afterTimeLeftSec, minStopSec);
   const deltaLabel = formatSignedMinutes(replacementDeltaSec);
-  return `${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName} added ${deltaLabel} — Safeway dropped from ${beforeLabel} to ${afterLabel}. Click Revert to restore Stop 5.`;
+  return `${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName} changed driving by ${deltaLabel}. Safeway went from ${beforeLabel} to ${afterLabel}. Click Revert to restore Stop 5.`;
 }
 
 export const GUIDED_DEMO_COMPLETE_COPY =
@@ -230,7 +225,7 @@ export function findSampleSafewayCandidate(
  *  - Complete: Only after Revert succeeds in Chapter 3.
  *
  * Advances strictly on real completed user actions (never on timers or failed routing).
- * If a live routing call fails or the user goes off script, returns explicit recovery guidance
+ * If a cached route is unavailable or the user goes off script, returns explicit recovery guidance
  * without silently exiting or advancing.
  */
 export function deriveGuidedDemoState(params: {
@@ -383,7 +378,9 @@ export function deriveGuidedDemoState(params: {
         ...chapterMeta,
         stepId: "ch1_add_safeway",
         targetControl: "safeway_add",
-        message: `Safeway leaves ${availLabel} — short of your 10-min minimum (Tight). Click Add Break.`,
+        message: previewBreak.fitStatus === "tight"
+          ? `Safeway leaves ${availLabel} — short of your ${minStopMin}-min minimum (Tight). Click Add Break.`
+          : `Safeway leaves ${availLabel}. Click Add Break.`,
         usesInlineCallout: true,
         isOffScript: false,
         isRoutingError: false,
@@ -431,7 +428,7 @@ export function deriveGuidedDemoState(params: {
             ? "stop6_apply_skip"
             : null,
         message:
-          "Live routing failed, so Stop 6 wasn't skipped. Click Retry Skip in the popup, or choose Replay Demo or Back to routes.",
+          "This build couldn’t recalculate the skip. Your plan is unchanged. Choose Replay Demo or Back to routes.",
         usesInlineCallout: false,
         isOffScript: false,
         isRoutingError: true,
@@ -478,7 +475,7 @@ export function deriveGuidedDemoState(params: {
           stepId: "ch2_apply_skip",
           targetControl: "stop6_apply_skip",
           message:
-            "Click Apply Skip to recalculate Stop 5 → Stop 7 and recheck Safeway.",
+            "Click Apply Skip to use the cached route from Stop 5 to Stop 7 and recheck Safeway.",
           usesInlineCallout: true,
           isOffScript: false,
           isRoutingError: false,
@@ -517,7 +514,7 @@ export function deriveGuidedDemoState(params: {
       stepId: "routing_failed",
       targetControl: null,
       message:
-        "Live routing failed, so Stop 5 wasn't replaced. Click Retry in the Replace panel, or choose Replay Demo or Back to routes.",
+        "This build couldn’t recalculate the replacement. Your plan is unchanged. Choose Replay Demo or Back to routes.",
       usesInlineCallout: false,
       isOffScript: false,
       isRoutingError: true,
@@ -622,7 +619,7 @@ export function deriveGuidedDemoState(params: {
     ...chapterMeta,
     stepId: "ch3_select_stop5",
     targetControl: "stop5_select",
-    message: `Stop 6 is back (${availLabel}, Tight). Select Stop 5 to try a replacement.`,
+    message: `Stop 6 is back (${availLabel}${addedBreak.fitStatus === "tight" ? ", Tight" : ""}). Select Stop 5 to try a replacement.`,
     usesInlineCallout: true,
     isOffScript: false,
     isRoutingError: false,
@@ -787,7 +784,7 @@ export function collectRouteFitCoordinates(params: {
  * Pure derivation of the pre-Apply map preview state for Skip Delivery.
  * - Active whenever the Skip Delivery panel is open (even if replacing a prior dispatch edit).
  * - Highlights the target stop ("Skipping Stop k") and the two adjacent stops (Prev & Next)
- *   with ZERO route changes and ZERO OSRM calls until Apply Skip (Live) is clicked.
+ *   without changing the route until Apply Skip is clicked.
  */
 export function deriveProposedSkipPreview(params: {
   isSkipPanelOpen: boolean;

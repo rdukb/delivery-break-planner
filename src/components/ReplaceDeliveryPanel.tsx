@@ -117,7 +117,7 @@ export function ReplaceDeliveryPanel({
 
   return (
     <section
-      aria-label="Replace interior delivery stop via live OSRM"
+      aria-label="Replace interior delivery stop using cached routes"
       data-testid="replace-delivery-panel"
       onKeyDown={(e) => {
         if (e.key === "Escape" && !isLoading) {
@@ -185,14 +185,14 @@ export function ReplaceDeliveryPanel({
           </select>
         </div>
 
-        {/* Step 2: Uncached Public Replacement Landmark */}
+        {/* Step 2: Replacement Landmark */}
         <fieldset
           ref={landmarkFieldsetRef}
           className="space-y-1.5"
           disabled={isLoading}
         >
           <legend className="text-[11px] font-semibold text-slate-700">
-            Uncached public replacement landmark
+            Replacement destination
           </legend>
           <div className="space-y-1">
             {UNCACHED_REPLACEMENT_LANDMARKS.map((landmark) => {
@@ -234,7 +234,7 @@ export function ReplaceDeliveryPanel({
                         </span>
                       ) : (
                         <span className="shrink-0 text-[10px] font-medium text-slate-500">
-                          Uncached
+                          Landmark
                         </span>
                       )}
                     </div>
@@ -258,7 +258,7 @@ export function ReplaceDeliveryPanel({
         {/* Clear Scope Summary Before Applying */}
         {prevStop && targetStop && nextStop && (
           <div className="rounded-md border border-indigo-200 bg-white/90 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700">
-            Recalculates only{" "}
+            Requires cached routes for{" "}
             <strong className="font-semibold text-slate-900">
               Leg {legK}
             </strong>{" "}
@@ -266,10 +266,9 @@ export function ReplaceDeliveryPanel({
             <strong className="font-semibold text-slate-900">
               Leg {legKPlus1}
             </strong>{" "}
-            (Replacement → {nextStop.shortName}), keeps the original finish
-            target fixed
+            (Replacement → {nextStop.shortName}). Your finish target stays fixed
             {breakOnChangedLeg && activeBreakName
-              ? `, and rechecks ${activeBreakName} on Leg ${activeBreakLegIndex}.`
+              ? `. The detour to ${activeBreakName} on Leg ${activeBreakLegIndex} must also be cached.`
               : activeBreakName
                 ? `. ${activeBreakName} on unchanged Leg ${activeBreakLegIndex} will be rechecked against the updated budget.`
                 : "."}
@@ -339,7 +338,7 @@ export function ReplaceDeliveryPanel({
                   className="h-3.5 w-3.5 animate-spin"
                   aria-hidden="true"
                 />
-                Routing Leg {legK} &amp; Leg {legKPlus1}…
+                Checking cache for legs {legK} &amp; {legKPlus1}…
               </>
             ) : (
               <>

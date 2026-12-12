@@ -270,8 +270,8 @@ export function CandidateCard({
             <div className="mt-2 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-2 text-xs font-medium text-slate-700 space-y-1.5">
               <div>
                 {isUnroutedLiveEdit
-                  ? `${selectedLeg.error} — stale cached detours are never shown.`
-                  : "Route unavailable — driving detour could not be computed via OSRM (straight-line distance is never substituted)."}
+                  ? "This leg changed. Check the cache for an exact detour."
+                  : "No cached road detour is available for this leg."}
               </div>
               {isUnroutedLiveEdit && onCheckLiveLeg && (
                 <button
@@ -292,12 +292,12 @@ export function CandidateCard({
                         className="h-3 w-3 animate-spin"
                         aria-hidden="true"
                       />
-                      Checking via OSRM…
+                      Checking cache…
                     </>
                   ) : (
                     <>
                       <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                      Check live on {selectedLeg.shortLegLabel}
+                      Check cache for {selectedLeg.shortLegLabel}
                     </>
                   )}
                 </button>

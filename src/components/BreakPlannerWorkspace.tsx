@@ -5,7 +5,6 @@ import { AlertTriangle, Filter, Info, Search, X } from "lucide-react";
 import type {
   BreakInsertionSelection,
   BreakNeed,
-  CandidateLegRoute,
   EvaluatedCandidate,
   LegFilter,
   LegIndex,
@@ -14,6 +13,11 @@ import type {
 } from "@/types/planner";
 import { ROUTE_PRESETS } from "@/data/itinerary";
 import { RoutePicker, type StarterChoice } from "@/components/RoutePicker";
+import {
+  CACHE_MISS,
+  cachedCandidateLeg,
+  cachedEditInputs,
+} from "@/lib/cachedRouting";
 import { evaluateAllCandidates } from "@/lib/evaluator";
 import { formatBreakTimeLeftValue } from "@/lib/timeFormatting";
 import { NEED_SHORT_LABELS } from "@/lib/categories";
@@ -23,12 +27,12 @@ import {
   buildEffectiveRouteWithReplacement,
   computeEffectiveSlackSec,
   makeBreakLegKey,
-  type ActiveDeliveryReplacement,
+  executeReplaceDelivery,
 } from "@/lib/replaceDelivery";
 import {
   DEFAULT_SKIP_STOP_INDEX,
   buildEffectiveRouteWithSkip,
-  type ActiveDeliverySkip,
+  executeSkipDelivery,
   type ActiveDispatchEdit,
 } from "@/lib/skipDelivery";
 import {
@@ -156,7 +160,7 @@ function PlannerSession({
     ROUTE_LOAD_FILTER_RESET.searchQuery
   );
 
-  // Unified live dispatch-change state (Replace Delivery OR Skip Delivery)
+  // Dispatch changes (Replace Delivery OR Skip Delivery)
   const [activeDispatchEdit, setActiveDispatchEdit] =
     useState<ActiveDispatchEdit | null>(null);
   const [activeDispatchPanel, setActiveDispatchPanel] = useState<
@@ -222,10 +226,6 @@ function PlannerSession({
     getDefaultBreakdownExpanded
   );
 
-  // Optional single-candidate live check on modified / bridged legs
-  const [checkingLiveLegKey, setCheckingLiveLegKey] = useState<string | null>(
-    null
-  );
   const [candidateCheckError, setCandidateCheckError] = useState<string | null>(
     null
   );
@@ -249,7 +249,7 @@ function PlannerSession({
     : null;
   const safewayCardRef = useRef<HTMLElement | null>(null);
 
-  // Effective route (baseline cached preset, OR spliced with live Replace, OR bridged with live Skip)
+  // Effective route (baseline cached preset, OR updated with cached Replace or Skip legs)
   const effectiveRoute = useMemo(() => {
     if (activeDispatchEdit?.kind === "skip") {
       return buildEffectiveRouteWithSkip({
@@ -284,7 +284,7 @@ function PlannerSession({
     [slackMin, dispatchDeltaSec]
   );
 
-  // Pre-Apply map preview states (0 route changes, 0 OSRM calls until Apply)
+  // Pre-Apply map preview states (no route changes before Apply)
   const proposedReplacement = useMemo(
     () =>
       deriveProposedReplacementPreview({
@@ -647,29 +647,20 @@ function PlannerSession({
     }
 
     try {
-      const res = await fetch("/api/route", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({
-          action: "replace_delivery",
-          presetId: activePresetId,
-          stopIndex: replaceStopIndex,
-          replacementLandmarkId: selectedLandmarkId,
-          affectedBreaks,
-        }),
-      });
+      const inputs = cachedEditInputs(presets, activePresetId, affectedBreaks);
+      const replacementLandmark = UNCACHED_REPLACEMENT_LANDMARKS.find(
+        (landmark) => landmark.id === selectedLandmarkId
+      );
+      const data = inputs && replacementLandmark
+        ? await executeReplaceDelivery({
+            ...inputs,
+            stopIndex: replaceStopIndex,
+            replacementLandmark,
+          })
+        : null;
 
-      const data = (await res.json()) as {
-        ok?: boolean;
-        replacement?: ActiveDeliveryReplacement;
-        error?: string;
-      };
-
-      if (!res.ok || !data.ok || !data.replacement) {
-        const message =
-          data.error ||
-          "Replacement not applied — live OSRM routing failed (service unavailable). Your original route and break plan were kept unchanged.";
+      if (!data?.ok) {
+        const message = CACHE_MISS;
         setDispatchEditError(message);
         setAnnouncement(message);
         if (
@@ -702,12 +693,10 @@ function PlannerSession({
         setRevertFocusRequestId((n) => n + 1);
       }
       setAnnouncement(
-        `Replaced ${data.replacement.originalStop.shortName} with ${data.replacement.replacementStop.shortName} via live OSRM (${data.replacement.liveCallsMade} live calls for Leg ${data.replacement.changedLegIndices[0]} and Leg ${data.replacement.changedLegIndices[1]}).`
+        `Replaced ${data.replacement.originalStop.shortName} with ${data.replacement.replacementStop.shortName} using cached road estimates.`
       );
-    } catch (err) {
-      const reason =
-        err instanceof Error && err.message ? err.message : "network error";
-      const message = `Replacement not applied — live OSRM routing failed (${reason}). Your original route and break plan were kept unchanged.`;
+    } catch {
+      const message = CACHE_MISS;
       setDispatchEditError(message);
       setAnnouncement(message);
       if (
@@ -772,30 +761,13 @@ function PlannerSession({
     }
 
     try {
-      const res = await fetch("/api/route", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({
-          action: "skip_delivery",
-          presetId: activePresetId,
-          stopIndex: targetStopIndex,
-          affectedBreaks,
-        }),
-      });
-
-      const data = (await res.json()) as {
-        ok?: boolean;
-        skip?: ActiveDeliverySkip;
-        error?: string;
-      };
-
-      if (!res.ok || !data.ok || !data.skip) {
-        const message =
-          data.error ||
-          "Skip not applied — live OSRM routing failed (service unavailable). Your original route and break plan were kept unchanged.";
-        setDispatchEditError(message);
-        setAnnouncement(message);
+      const inputs = cachedEditInputs(presets, activePresetId, affectedBreaks);
+      const data = inputs
+        ? await executeSkipDelivery({ ...inputs, stopIndex: targetStopIndex })
+        : null;
+      if (!data?.ok) {
+        setDispatchEditError(CACHE_MISS);
+        setAnnouncement(CACHE_MISS);
         return;
       }
 
@@ -837,14 +809,11 @@ function PlannerSession({
       setDispatchEditError(null);
       setRouteSessionVersion((v) => v + 1);
       setAnnouncement(
-        `Skipped Stop ${skipResult.skippedStop.code} (${skipResult.skippedStop.shortName}) and bridged Stop ${skipResult.prevStop.code} to Stop ${skipResult.nextStop.code} via live OSRM (${skipResult.liveCallsMade} live ${skipResult.liveCallsMade === 1 ? "call" : "calls"}).`
+        `Skipped Stop ${skipResult.skippedStop.code} (${skipResult.skippedStop.shortName}) using the cached route from Stop ${skipResult.prevStop.code} to Stop ${skipResult.nextStop.code}.`
       );
-    } catch (err) {
-      const reason =
-        err instanceof Error && err.message ? err.message : "network error";
-      const message = `Skip not applied — live OSRM routing failed (${reason}). Your original route and break plan were kept unchanged.`;
-      setDispatchEditError(message);
-      setAnnouncement(message);
+    } catch {
+      setDispatchEditError(CACHE_MISS);
+      setAnnouncement(CACHE_MISS);
     } finally {
       setIsApplyingDispatchEdit(false);
     }
@@ -924,84 +893,29 @@ function PlannerSession({
     );
   };
 
-  // Optional explicit on-demand live check for ONE candidate on a modified/bridged leg
-  const handleCheckCandidateLiveLeg = async (
-    placeId: string,
-    legIndex: LegIndex
-  ) => {
+  const handleCheckCandidateLeg = (placeId: string, legIndex: LegIndex) => {
     if (!activeDispatchEdit) return;
-    const key = makeBreakLegKey(placeId, legIndex);
-    setCheckingLiveLegKey(key);
-    setCandidateCheckError(null);
-
-    const legDef = effectiveRoute.legs.find((l) => l.legIndex === legIndex);
-    const baseLeg = effectiveRoute.baselineLegs.find(
-      (b) => b.legIndex === legIndex
+    const leg = effectiveRoute.legs.find((l) => l.legIndex === legIndex);
+    const from = effectiveRoute.stops.find((s) => s.id === leg?.fromStopId);
+    const to = effectiveRoute.stops.find((s) => s.id === leg?.toStopId);
+    const route = from && to && cachedCandidateLeg(
+      presets, activePresetId, placeId, legIndex, from.coordinates, to.coordinates
     );
-    if (!legDef || !baseLeg) {
-      setCheckingLiveLegKey(null);
-      return;
-    }
-
-    const fromStop = effectiveRoute.stops.find(
-      (s) => s.id === legDef.fromStopId
-    );
-    const toStop = effectiveRoute.stops.find((s) => s.id === legDef.toStopId);
-    if (!fromStop || !toStop) {
-      setCheckingLiveLegKey(null);
-      return;
-    }
-
-    try {
-      const res = await fetch("/api/route", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({
-          action: "check_candidate_leg",
-          presetId: activePresetId,
-          placeId,
-          legIndex,
-          fromCoordinates: fromStop.coordinates,
-          toCoordinates: toStop.coordinates,
-          baselineDurationSec: baseLeg.durationSec,
-          baselineDistanceMeters: baseLeg.distanceMeters,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        legRoute?: CandidateLegRoute;
-        error?: string;
-      };
-      if (!res.ok || !data.ok || !data.legRoute) {
-        setCandidateCheckError(
-          data.error ||
-            `Live OSRM check failed for Leg ${legIndex}. Straight-line distance is never substituted.`
-        );
-        return;
-      }
-
-      setActiveDispatchEdit((prev) =>
-        prev
-          ? {
-              ...prev,
-              liveCallsMade: prev.liveCallsMade + 1,
-              recalculatedBreakRoutes: {
-                ...prev.recalculatedBreakRoutes,
-                [key]: data.legRoute!,
-              },
-            }
-          : prev
-      );
-    } catch (err) {
+    if (!route) {
       setCandidateCheckError(
-        `Live OSRM check failed (${
-          err instanceof Error ? err.message : "network error"
-        }). Straight-line distance is never substituted.`
+        `No cached detour for this break on Leg ${legIndex}. ${CACHE_MISS}`
       );
-    } finally {
-      setCheckingLiveLegKey(null);
+      return;
     }
+
+    setCandidateCheckError(null);
+    setActiveDispatchEdit({
+      ...activeDispatchEdit,
+      recalculatedBreakRoutes: {
+        ...activeDispatchEdit.recalculatedBreakRoutes,
+        [makeBreakLegKey(placeId, legIndex)]: route,
+      },
+    });
   };
 
   const handlePreviewCandidate = (candidate: EvaluatedCandidate) => {
@@ -1147,21 +1061,18 @@ function PlannerSession({
 
     const legK = idx;
     const legKPlus1 = idx + 1;
-    const affectedPlaceIds = new Set<string>();
     let affectedBreakName: string | null = null;
 
     if (
       addedBreak &&
       (addedBreak.legIndex === legK || addedBreak.legIndex === legKPlus1)
     ) {
-      affectedPlaceIds.add(addedBreak.placeId);
       affectedBreakName = addedBreak.placeName;
     }
     if (
       previewBreak &&
       (previewBreak.legIndex === legK || previewBreak.legIndex === legKPlus1)
     ) {
-      affectedPlaceIds.add(previewBreak.placeId);
       if (!affectedBreakName) {
         affectedBreakName = previewBreak.placeName;
       }
@@ -1172,7 +1083,6 @@ function PlannerSession({
       nextStopCode: nextStop.code,
       prevShortName: prevStop.shortName,
       nextShortName: nextStop.shortName,
-      liveCallCount: 1 + affectedPlaceIds.size,
       affectedBreakName,
       activeBreakName: addedBreak?.placeName ?? null,
       activeBreakLegIndex: addedBreak?.legIndex ?? null,
@@ -1206,9 +1116,9 @@ function PlannerSession({
 
   const liveRecalcLegendLabel =
     activeDispatchEdit?.kind === "replace"
-      ? `Live Recalc (Leg ${activeDispatchEdit.changedLegIndices[0]} & ${activeDispatchEdit.changedLegIndices[1]})`
+      ? `Cached (Leg ${activeDispatchEdit.changedLegIndices[0]} & ${activeDispatchEdit.changedLegIndices[1]})`
       : activeDispatchEdit?.kind === "skip"
-        ? `Live Bridged (${activeDispatchEdit.prevStop.code} → ${activeDispatchEdit.nextStop.code})`
+        ? `Cached bridge (${activeDispatchEdit.prevStop.code} → ${activeDispatchEdit.nextStop.code})`
         : null;
 
   return (
@@ -1243,7 +1153,7 @@ function PlannerSession({
           <button
             type="button"
             onClick={() => setCandidateCheckError(null)}
-            aria-label="Dismiss live check notice"
+            aria-label="Dismiss cache notice"
             className="rounded p-0.5 hover:bg-amber-100"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1387,12 +1297,12 @@ function PlannerSession({
                     Best Leg (All {effectiveRoute.legs.length})
                   </option>
                   {effectiveRoute.legs.map((leg) => {
-                    const isLiveLeg =
+                    const isEditedLeg =
                       liveRecalcLegIndices?.includes(leg.legIndex) ?? false;
                     return (
                       <option key={leg.id} value={String(leg.legIndex)}>
                         {leg.label}
-                        {isLiveLeg ? " (Live)" : ""}
+                        {isEditedLeg ? " (Cached)" : ""}
                       </option>
                     );
                   })}
@@ -1562,10 +1472,9 @@ function PlannerSession({
                       demoHighlightAction={demoHighlightAction}
                       isDimmedForDemo={isDimmedForDemo}
                       cardRef={isDemoSafeway ? safewayCardRef : undefined}
-                      checkingLiveLegKey={checkingLiveLegKey}
                       onCheckLiveLeg={
                         activeDispatchEdit
-                          ? handleCheckCandidateLiveLeg
+                          ? handleCheckCandidateLeg
                           : undefined
                       }
                       onPreview={handlePreviewCandidate}
@@ -1587,9 +1496,8 @@ function PlannerSession({
               activePreviewLegIndex={previewBreak.legIndex}
               minStopSec={minStopMin * 60}
               isAdded={addedBreak?.placeId === previewCandidate.place.id}
-              checkingLiveLegKey={checkingLiveLegKey}
               onCheckLiveLeg={
-                activeDispatchEdit ? handleCheckCandidateLiveLeg : undefined
+                activeDispatchEdit ? handleCheckCandidateLeg : undefined
               }
               onSelectLegToPreview={(legIndex) =>
                 setPreviewTarget({

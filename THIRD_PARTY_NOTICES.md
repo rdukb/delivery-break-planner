@@ -34,7 +34,7 @@ Per-provider licenses reflected in the `sources_json` provenance records of [`da
 
 ## 2. Routing, Basemap & Delivery Landmark Coordinates
 
-- **OpenStreetMap (`ODbL-1.0`):** Road network geometries and driving times (precomputed in `data/route_cache_*.json` and queried live for **Skip** and **Replace**) and public landmark coordinates are derived from OpenStreetMap data, © OpenStreetMap contributors, available under the Open Database License (https://www.openstreetmap.org/copyright).
+- **OpenStreetMap (`ODbL-1.0`):** Road network geometries and driving times (precomputed in `data/route_cache_*.json`, including cached **Skip** and **Replace** legs) and public landmark coordinates are derived from OpenStreetMap data, © OpenStreetMap contributors, available under the Open Database License (https://www.openstreetmap.org/copyright).
 - **OSRM:** Road driving estimates are computed via the Open Source Routing Machine (https://project-osrm.org/).
 - **OpenFreeMap / OpenMapTiles:** Default vector basemap tiles are loaded from OpenFreeMap Liberty (`OpenFreeMap © OpenMapTiles Data from OpenStreetMap`, https://openfreemap.org/).
 - **CARTO Positron (fallback):** Fallback raster tiles carry attribution `© OpenStreetMap contributors © CARTO`.

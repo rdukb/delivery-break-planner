@@ -90,7 +90,6 @@ export interface StopPopupSkipConfirmState {
   readonly nextStopCode: string;
   readonly prevShortName: string;
   readonly nextShortName: string;
-  readonly liveCallCount: number;
   readonly affectedBreakName: string | null;
   readonly activeBreakName: string | null;
   readonly activeBreakLegIndex: LegIndex | null;
@@ -506,7 +505,7 @@ export function RouteMap({
       }
     });
 
-    // Clicking empty map area closes any open persistent delivery-stop popup (unless a live skip is in flight)
+    // Clicking empty map area closes any open persistent delivery-stop popup (unless a skip is in progress)
     map.on("click", (e) => {
       if (selectedStopIndexRef.current === null) return;
       if (isSkipLoadingRef.current) return;
@@ -726,7 +725,7 @@ export function RouteMap({
               : isSkipped
                 ? `Stop ${stop.code} (Skipped)`
                 : isReplaced
-                  ? `Stop ${stop.code} (Replaced · Live OSRM)`
+                  ? `Stop ${stop.code} (Replaced · Cached OSRM)`
                   : `Fixed Stop ${stop.code}`
           }: ${stop.shortName}</div>
           <div style="font-size:11px;color:#475569;margin-top:2px;">${
@@ -1799,19 +1798,16 @@ export function RouteMap({
                   )}
 
                   <p className="text-[11px] leading-snug text-slate-700">
-                    Bridge{" "}
+                    Skipping requires a cached route for{" "}
                     <strong className="font-semibold text-slate-900">
                       Stop {skipConfirmState.prevStopCode} → Stop{" "}
                       {skipConfirmState.nextStopCode}
-                    </strong>{" "}
-                    ({skipConfirmState.liveCallCount} live{" "}
-                    {skipConfirmState.liveCallCount === 1 ? "call" : "calls"}) and
-                    keep your finish target
+                    </strong>. Your finish target stays fixed
                     {skipConfirmState.affectedBreakName
-                      ? `, rechecking ${skipConfirmState.affectedBreakName} on the bridged leg.`
+                      ? `. The detour to ${skipConfirmState.affectedBreakName} must also be cached.`
                       : skipConfirmState.activeBreakName &&
                           skipConfirmState.activeBreakLegIndex !== null
-                        ? `. ${skipConfirmState.activeBreakName} on Leg ${skipConfirmState.activeBreakLegIndex} rechecks offline.`
+                        ? `. The planner rechecks ${skipConfirmState.activeBreakName} on Leg ${skipConfirmState.activeBreakLegIndex}.`
                         : "."}
                   </p>
 
@@ -1907,8 +1903,8 @@ export function RouteMap({
                   {canUndoSkip && activeDispatchEdit?.kind === "skip" && (
                     <div className="space-y-2">
                       <p className="text-[11px] text-slate-600 leading-snug">
-                        Bridged Stop {activeDispatchEdit.prevStop.code} → Stop{" "}
-                        {activeDispatchEdit.nextStop.code} live.
+                        Cached route from Stop {activeDispatchEdit.prevStop.code} → Stop{" "}
+                        {activeDispatchEdit.nextStop.code}.
                       </p>
                       <button
                         type="button"
