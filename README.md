@@ -9,7 +9,7 @@ Routebreak helps a delivery driver on a fixed-order route see where a break fits
 
 ## Guided demo walkthrough
 
-The guided demo runs on the cached **10-stop route** (`12 min` **Overall Slack**, `10 min` **Minimum break duration**) with no break pre-added, spotlighting each real control in order:
+The guided demo runs on the cached **10-stop route** (`12 min` **Extra time budget**, `10 min` **Minimum break**) with no break pre-added, spotlighting each real control in order:
 
 1. **Add a break (`1 of 3`):** On **Safeway (`1305 S Winchester Blvd`, Leg 9)**, click **Preview**, then **Add Break**. Safeway adds `+2 min` driving and leaves **`9 min 37 sec`** (`9m 37s`)—marked **Tight** because it is short of the `10 min` minimum.
 2. **Skip Stop 6 (`2 of 3`):** Select **Stop 6** (`Campbell Community Center`) on the map (or its row in **Fixed Itinerary**), click **Skip Stop 6**, and confirm with **Apply Skip**.
@@ -25,7 +25,7 @@ Use **Replay Demo** anytime to restart at step 1, or **Back to Planner** to exit
 
 ## Using the planner
 
-- **Presets & budget:** Switch between **4-stop route** and **10-stop route** in the header, adjust **Overall Slack** and **Minimum break duration**, and filter Overture candidates by category, leg, or name.
+- **Presets & budget:** Switch between **4-stop route** and **10-stop route** in the header, adjust **Extra time budget** and **Minimum break**, and filter Overture candidates by category, leg, or name.
 - **Quick reference:** Click **Help** in the header anytime to open the optional **Planner controls** modal (visual reference for Breaks, Deliveries, and **Fit Route**).
 - **Rationale:** See **[Design decisions](docs/DESIGN_DECISIONS.md)** for why Replace and Skip keep stop order fixed, how the finish target drives break slack, and what refreshed OSRM routing does and does not model.
 
@@ -43,7 +43,7 @@ Use **Replay Demo** anytime to restart at step 1, or **Back to Planner** to exit
 
 To try additional Campbell / West San Jose scenarios offline (`0` OSRM calls), download any bundled JSON below, open **Route files → Import Route JSON** in the header, and select the file. You can also download the default 10-stop loop directly from **Route files → Download 10-Stop JSON**.
 
-| Sample route | Repo / ZIP file | Stops | Overall Slack / Minimum break duration | What to look for |
+| Sample route | Repo / ZIP file | Stops | Extra time budget / Minimum break | What to look for |
 | --- | --- | :---: | :---: | --- |
 | **Easy choice** | [`campbell-8-stop-easy-choice.json`](public/examples/campbell-8-stop-easy-choice.json) | 8 | `15 min` / `8 min` | `21 Fits budget` under **All**. Filter **Coffee** to compare on-corridor stops (**Starbucks** Leg 8 or **Living Room Coffee Craft** Leg 5 at `14–15 min` left) against **Capital One Café** (Leg 1, `10 min` left). |
 | **Stop now or later** | [`campbell-10-stop-now-or-later.json`](public/examples/campbell-10-stop-now-or-later.json) | 10 | `12 min` / `8 min` | Filter **Quick Food** and compare **Lori's Diner** (Leg 1, under `400 m` crow-flies yet `+5 min` driving, `7m 5s` **Tight**) against waiting for **Manresa Bread** (Leg 7, `12 min` **Fits budget**). |
@@ -67,6 +67,6 @@ Then open [http://localhost:3000](http://localhost:3000). For architecture, test
 
 ### Data attribution
 
-- **Places:** [Overture Maps Foundation](https://overturemaps.org/) Places (`release 2026-11-18.0`, v2.0.0 schema, Campbell / West San Jose extract in [`data/overture_places_campbell.geojson`](data/overture_places_campbell.geojson)) — multi-licensed under [`CDLA-Permissive-2.0`](licenses/CDLA-PERMISSIVE-2.0.txt) (Overture, Meta, Microsoft, BrightQuery, DAC, Uberall), [`Apache-2.0`](licenses/APACHE-2.0.txt) (Foursquare, © Foursquare Labs, Inc.), and `CC0-1.0` (AllThePlaces).
+- **Places:** [Overture Maps Foundation](https://overturemaps.org/) Places (`release 2026-11-18.0`, v2.0.0 schema, Campbell / West San Jose extract in [`data/overture_places_campbell.geojson`](data/overture_places_campbell.geojson)) — multi-licensed under [`CDLA-Permissive-2.0`](licenses/CDLA-PERMISSIVE-2.0.txt) (Overture, Meta, Microsoft, BrightQuery, DAC, Uberall), [`Apache-2.0`](licenses/APACHE-2.0.txt) with [`Foursquare NOTICE`](licenses/FOURSQUARE-NOTICE.txt) (Foursquare, © Foursquare Labs, Inc.), and `CC0-1.0` (AllThePlaces).
 - **Routing & Basemap:** [OSRM](https://project-osrm.org/) on [OpenStreetMap](https://www.openstreetmap.org/copyright) (`ODbL-1.0`) road data; [OpenFreeMap](https://openfreemap.org/) Liberty tiles (with CARTO Positron fallback) rendered in [MapLibre GL JS](https://maplibre.org/).
 - **Full notices & license texts:** [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

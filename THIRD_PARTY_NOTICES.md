@@ -21,8 +21,9 @@ Per-provider licenses reflected in the `sources_json` provenance records of [`da
 
 ### B. Foursquare Open Source Places (`Apache-2.0`)
 - **Upstream contributor in this extract:** `Foursquare` (14 places)
-- **Copyright / Attribution Notice:** Copyright © Foursquare Labs, Inc. All rights reserved. Included via Overture Maps Places (`2026-11-18.0`) under the Apache License, Version 2.0.
-- **Modification Notice:** Records from the upstream dataset were spatially filtered and column-projected into [`data/overture_places_campbell.geojson`](data/overture_places_campbell.geojson) and derived route-cache files as documented above.
+- **Full upstream NOTICE:** [`licenses/FOURSQUARE-NOTICE.txt`](licenses/FOURSQUARE-NOTICE.txt) (also at https://opensource.foursquare.com/places-notice-txt/)
+- **Copyright / Attribution Notice:** © 2026 Foursquare Labs, Inc. All rights reserved (also cited as Copyright 2024 Foursquare Labs, Inc. in Overture’s attribution table). Included via Overture Maps Places (`2026-11-18.0`) under the Apache License, Version 2.0.
+- **Modification Notice:** Foursquare data was transformed to the Overture schema by Overture Maps Foundation and then spatially filtered and column-projected on `2026-12-09` via [`scripts/extract_overture.sql`](scripts/extract_overture.sql) into [`data/overture_places_campbell.geojson`](data/overture_places_campbell.geojson) and derived route-cache files as documented above.
 - **License text:** [`licenses/APACHE-2.0.txt`](licenses/APACHE-2.0.txt) (also at https://www.apache.org/licenses/LICENSE-2.0)
 
 ### C. AllThePlaces (`CC0-1.0`)
