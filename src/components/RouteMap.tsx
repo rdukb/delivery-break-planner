@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import maplibregl from "maplibre-gl";
+import { createRouteMap } from "@/lib/mapInitialization";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -199,12 +200,15 @@ export function RouteMap({
   const breakMarkerRef = useRef<maplibregl.Marker | null>(null);
   const proposedMarkerRef = useRef<maplibregl.Marker | null>(null);
   const stopActionPopupRef = useRef<maplibregl.Popup | null>(null);
-  const [stopPopupHost, setStopPopupHost] = useState<HTMLDivElement | null>(
+  const [mapPopupHost, setMapPopupHost] = useState<HTMLDivElement | null>(
     null
   );
   const fallbackAppliedRef = useRef(false);
   const [mapReady, setMapReady] = useState(false);
+  const [mapUnavailable, setMapUnavailable] = useState(false);
+  const [listHost, setListHost] = useState<HTMLDivElement | null>(null);
 
+  const stopPopupHost = mapReady ? mapPopupHost : listHost;
   const isInlineSpotlightActive = Boolean(guidedDemo?.usesInlineCallout);
 
   const onSelectCandidateRef = useRef(onSelectCandidateFromMap);
@@ -256,18 +260,12 @@ export function RouteMap({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
-    const map = new maplibregl.Map({
-      container: containerRef.current,
-      style: OPENFREEMAP_STYLE,
-      center: [-121.9545, 37.308],
-      zoom: 13.2,
-      attributionControl: { compact: true },
-    });
-
-    map.addControl(
-      new maplibregl.NavigationControl({ showCompass: false }),
-      "bottom-right"
-    );
+    const map = createRouteMap(containerRef.current, OPENFREEMAP_STYLE);
+    if (!map) {
+      setMapUnavailable(true);
+      return;
+    }
+    mapRef.current = map;
 
     const ensureCustomSourcesAndLayers = () => {
       if (!map.getSource("baseline-legs")) {
@@ -517,8 +515,6 @@ export function RouteMap({
       onCloseStopPopupRef.current?.(false);
     });
 
-    mapRef.current = map;
-
     return () => {
       popup.remove();
       stopActionPopupRef.current?.remove();
@@ -754,7 +750,7 @@ export function RouteMap({
       el.addEventListener("click", (event) => {
         event.stopPropagation();
         tooltip.remove();
-        onSelectDeliveryStopRef.current?.(idx, "pointer");
+        onSelectDeliveryStopRef.current?.(idx, event.detail === 0 ? "keyboard" : "pointer");
       });
 
       stopMarkersRef.current.push(marker);
@@ -784,7 +780,7 @@ export function RouteMap({
     if (!map || !mapReady || selectedStopIndex === null) {
       stopActionPopupRef.current?.remove();
       stopActionPopupRef.current = null;
-      setStopPopupHost(null);
+      setMapPopupHost(null);
       return;
     }
 
@@ -792,7 +788,7 @@ export function RouteMap({
     if (!stop) {
       stopActionPopupRef.current?.remove();
       stopActionPopupRef.current = null;
-      setStopPopupHost(null);
+      setMapPopupHost(null);
       return;
     }
 
@@ -828,24 +824,14 @@ export function RouteMap({
 
     stopActionPopupRef.current?.remove();
     stopActionPopupRef.current = actionPopup;
-    setStopPopupHost(host);
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (resolveStopKeyboardAction(event.key, "card") === "close") {
-        if (isSkipLoadingRef.current) return;
-        event.preventDefault();
-        onCloseStopPopupRef.current?.(true);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
+    setMapPopupHost(host);
 
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
       actionPopup.remove();
       if (stopActionPopupRef.current === actionPopup) {
         stopActionPopupRef.current = null;
       }
-      setStopPopupHost(null);
+      setMapPopupHost(null);
     };
   }, [selectedStopIndex, stops, mapReady]);
 
@@ -908,6 +894,19 @@ export function RouteMap({
     skipConfirmState?.error,
     mapReady,
   ]);
+
+  useEffect(() => {
+    if (selectedStopIndex === null) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (resolveStopKeyboardAction(event.key, "card") === "close") {
+        if (isSkipLoadingRef.current) return;
+        event.preventDefault();
+        onCloseStopPopupRef.current?.(true);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedStopIndex]);
 
   // Keyboard focus handoff into the stop popup when opened from an eligible itinerary row
   // or transitioning between overview and inline Skip confirmation via keyboard.
@@ -1441,19 +1440,35 @@ export function RouteMap({
         </div>
       )}
 
-      <div className="relative flex-1 min-h-[340px] bg-slate-100">
-        <div
-          ref={containerRef}
-          className="h-full w-full"
-          role="region"
-          aria-label="Interactive delivery route and break candidate map"
-        />
+      <div className={mapUnavailable
+        ? "flex min-h-0 flex-1 flex-col items-center gap-4 overflow-y-auto p-4"
+        : "relative flex-1 min-h-[340px] bg-slate-100"
+      }>
+        {mapUnavailable ? (
+          <section role="status" className="max-w-md text-sm text-slate-700">
+            <h2 className="font-bold text-slate-900">Map unavailable</h2>
+            <p>
+              Use Fixed Itinerary to select stops and Find a break to preview or
+              add a break. To see the map, enable WebGL or try another browser.
+            </p>
+          </section>
+        ) : (
+          <div
+            ref={containerRef}
+            className="h-full w-full"
+            role="region"
+            aria-label="Interactive delivery route and break candidate map"
+          />
+        )}
 
       {/* Top-Center Floating Route State Banner (Previewing OR Added) */}
       {previewBreak ? (
         <div
           data-testid="map-preview-banner"
-          className="pointer-events-auto absolute top-3 left-1/2 z-10 -translate-x-1/2 max-w-[92%]"
+          className={mapUnavailable
+            ? "max-w-lg"
+            : "absolute top-3 left-1/2 z-10 max-w-[92%] -translate-x-1/2 lg:w-max lg:max-w-[calc(100%-228px)]"
+          }
         >
           <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-amber-300 bg-white/95 px-3.5 py-2 shadow-lg backdrop-blur-xs">
             <span className="inline-flex items-center rounded-md bg-violet-600 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
@@ -1568,7 +1583,10 @@ export function RouteMap({
             <div
               role="region"
               aria-label="Active break"
-              className="pointer-events-auto absolute top-3 left-1/2 z-10 -translate-x-1/2 max-w-[92%]"
+              className={mapUnavailable
+                ? "max-w-lg"
+                : "absolute top-3 left-1/2 z-10 max-w-[92%] -translate-x-1/2"
+              }
             >
               <div
                 role={warning ? "status" : undefined}
@@ -1621,6 +1639,16 @@ export function RouteMap({
         })()
       ) : null}
 
+      {!mapReady && selectedStopIndex !== null && (
+        <div
+          ref={setListHost}
+          className={`rounded-xl border border-slate-200 bg-white p-3 shadow-md ${
+            mapUnavailable ? "" : "absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2"
+          }`}
+        />
+      )}
+
+      {!mapUnavailable && (<>
       {/* Top-Right Reset View Button */}
       <button
         type="button"
@@ -1684,6 +1712,7 @@ export function RouteMap({
           </div>
         </div>
       </aside>
+      </>)}
 
       {/* Persistent, Clickable Action Popup Portal Anchored to the Selected Delivery Pin */}
       {stopPopupHost &&

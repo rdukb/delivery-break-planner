@@ -129,27 +129,13 @@ export function ItineraryStrip({
       : null;
 
   useEffect(() => {
-    if (!isCompact && highlightedKey && activeBreakRowRef.current) {
+    if (!isCompact && demoHighlightStopIndex === null && highlightedKey && activeBreakRowRef.current) {
       activeBreakRowRef.current.scrollIntoView({
         behavior: "smooth",
         block: "nearest",
       });
     }
-  }, [isCompact, highlightedKey]);
-
-  // Bring the guided-demo target stop row into view so keyboard & mouse users see it immediately
-  useEffect(() => {
-    if (
-      !isCompact &&
-      demoHighlightStopIndex !== null &&
-      stopRowButtonRefs?.current[demoHighlightStopIndex]
-    ) {
-      stopRowButtonRefs.current[demoHighlightStopIndex]?.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
-    }
-  }, [isCompact, demoHighlightStopIndex, stopRowButtonRefs]);
+  }, [isCompact, highlightedKey, demoHighlightStopIndex]);
 
   const effectiveSlackMins = Math.round(effectiveSlackSec / 60);
   const editDeltaSec =

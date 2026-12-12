@@ -19,6 +19,7 @@ type SpotlightTone = "indigo" | "amber" | "emerald";
 interface SpotlightTargetSpec {
   selector: string;
   anchorSelector?: string;
+  itinerarySelector?: string;
   shape: "circle" | "rect";
   pad: number;
   radius: number;
@@ -32,6 +33,7 @@ const TARGET_SPECS: Record<
 > = {
   safeway_preview: {
     selector: '[data-demo-next="safeway_preview"]',
+    anchorSelector: "article",
     shape: "rect",
     pad: 5,
     radius: 9,
@@ -49,6 +51,7 @@ const TARGET_SPECS: Record<
   },
   stop6_select: {
     selector: '.fixed-stop-marker[data-stop-index="6"]',
+    itinerarySelector: '[data-testid="itinerary-stop-row"][data-stop-index="6"]',
     shape: "circle",
     pad: 12,
     radius: 9999,
@@ -83,6 +86,7 @@ const TARGET_SPECS: Record<
   },
   stop5_select: {
     selector: '.fixed-stop-marker[data-stop-index="5"]',
+    itinerarySelector: '[data-testid="itinerary-stop-row"][data-stop-index="5"]',
     shape: "circle",
     pad: 12,
     radius: 9999,
@@ -146,7 +150,8 @@ interface MeasuredOverlay {
   target: BoxRect;
   anchor: BoxRect;
   escapeBar: BoxRect | null;
-  focusedRow: BoxRect | null;
+  itineraryRow: BoxRect | null;
+  isPin: boolean;
   vw: number;
   vh: number;
 }
@@ -182,50 +187,55 @@ export function DemoSpotlightOverlay({
 
     let rafId = 0;
     let cancelled = false;
+    let focused = false;
 
     const measure = () => {
       if (cancelled) return;
-      const targetEl = document.querySelector(spec.selector);
+      const row = spec.itinerarySelector
+        ? document.querySelector<HTMLElement>(spec.itinerarySelector)
+        : null;
+      const primary = document.querySelector<HTMLElement>(spec.selector);
+      const targetEl = primary ?? row;
+      const isPin = Boolean(primary && spec.shape === "circle");
+
+      // Focus each step once, including actions mounted later in a popup.
+      // The itinerary works with or without a map and stays in tab order.
+      if (!focused && targetEl) {
+        const control = row ?? targetEl.querySelector("input") ?? targetEl;
+        if (control.closest("aside")) {
+          control.scrollIntoView({ block: row ? "center" : "nearest" });
+        }
+        control.focus({ preventScroll: true });
+        focused = true;
+      }
       const target = readRect(targetEl);
       if (target) {
         const anchorEl = spec.anchorSelector
-          ? document.querySelector(spec.anchorSelector)
+          ? targetEl?.closest(spec.anchorSelector) ?? null
           : null;
         const anchor = readRect(anchorEl) ?? target;
         const escapeBar = readRect(
           document.querySelector('[data-testid="sample-guide-prompt"]')
         );
 
-        let focusedRow: BoxRect | null = null;
-        if (
-          activeTarget === "stop6_select" ||
-          activeTarget === "stop5_select"
-        ) {
-          const activeEl = document.activeElement;
-          if (
-            activeEl &&
-            activeEl.matches('[data-testid="itinerary-stop-row"]:focus-visible')
-          ) {
-            focusedRow = readRect(activeEl);
-          }
-        }
-
+        const itineraryRow = isPin ? readRect(row) : null;
         const vw = window.innerWidth;
         const vh = window.innerHeight;
 
         setMeasured((prev) => {
           if (
             prev &&
+            prev.isPin === isPin &&
             prev.vw === vw &&
             prev.vh === vh &&
             rectsEqual(prev.target, target) &&
             rectsEqual(prev.anchor, anchor) &&
             rectsEqual(prev.escapeBar, escapeBar) &&
-            rectsEqual(prev.focusedRow, focusedRow)
+            rectsEqual(prev.itineraryRow, itineraryRow)
           ) {
             return prev;
           }
-          return { target, anchor, escapeBar, focusedRow, vw, vh };
+          return { target, anchor, escapeBar, itineraryRow, isPin, vw, vh };
         });
 
         const ch = calloutRef.current?.getBoundingClientRect().height;
@@ -251,7 +261,7 @@ export function DemoSpotlightOverlay({
   }
 
   const spec = TARGET_SPECS[activeTarget];
-  const { target, anchor, escapeBar, focusedRow, vw, vh } = measured;
+  const { target, anchor, escapeBar, itineraryRow, isPin, vw, vh } = measured;
 
   const targetCx = target.left + target.width / 2;
   const targetCy = target.top + target.height / 2;
@@ -259,13 +269,13 @@ export function DemoSpotlightOverlay({
     Math.max(target.width, target.height) / 2 + spec.pad;
 
   const cutoutLeft =
-    spec.shape === "circle" ? targetCx - circleRadius : target.left - spec.pad;
+    isPin ? targetCx - circleRadius : target.left - spec.pad;
   const cutoutTop =
-    spec.shape === "circle" ? targetCy - circleRadius : target.top - spec.pad;
+    isPin ? targetCy - circleRadius : target.top - spec.pad;
   const cutoutWidth =
-    spec.shape === "circle" ? circleRadius * 2 : target.width + spec.pad * 2;
+    isPin ? circleRadius * 2 : target.width + spec.pad * 2;
   const cutoutHeight =
-    spec.shape === "circle" ? circleRadius * 2 : target.height + spec.pad * 2;
+    isPin ? circleRadius * 2 : target.height + spec.pad * 2;
 
   const ringStroke =
     spec.tone === "amber"
@@ -312,8 +322,14 @@ export function DemoSpotlightOverlay({
     bottom: ["bottom", "top", "right", "left"],
     top: ["top", "bottom", "left", "right"],
   };
+  // Keep the callout clear of the alternate stop action in the left rail.
   const chosenSide =
-    fallbackOrder[spec.preferredSide].find(canFitSide) ?? spec.preferredSide;
+    fallbackOrder[spec.preferredSide].find((side) => {
+      if (side === "left" && itineraryRow) {
+        return anchorLeft - gap - cardW >= itineraryRow.left + itineraryRow.width;
+      }
+      return canFitSide(side);
+    }) ?? spec.preferredSide;
 
   let calloutLeft = margin;
   let calloutTop = margin;
@@ -394,17 +410,17 @@ export function DemoSpotlightOverlay({
                 fill="black"
               />
             )}
-            {focusedRow && (
+            {itineraryRow && (
               <rect
-                x={focusedRow.left - 3}
-                y={focusedRow.top - 2}
-                width={focusedRow.width + 6}
-                height={focusedRow.height + 4}
+                x={itineraryRow.left - 3}
+                y={itineraryRow.top - 2}
+                width={itineraryRow.width + 6}
+                height={itineraryRow.height + 4}
                 rx={6}
                 fill="black"
               />
             )}
-            {spec.shape === "circle" ? (
+            {isPin ? (
               <circle
                 cx={targetCx}
                 cy={targetCy}
@@ -417,7 +433,7 @@ export function DemoSpotlightOverlay({
                 y={cutoutTop}
                 width={cutoutWidth}
                 height={cutoutHeight}
-                rx={spec.radius}
+                rx={spec.itinerarySelector ? 6 : spec.radius}
                 fill="black"
               />
             )}
@@ -431,7 +447,7 @@ export function DemoSpotlightOverlay({
           mask={`url(#${maskId})`}
         />
 
-        {spec.shape === "circle" ? (
+        {isPin ? (
           <circle
             cx={targetCx}
             cy={targetCy}
@@ -446,7 +462,7 @@ export function DemoSpotlightOverlay({
             y={cutoutTop}
             width={cutoutWidth}
             height={cutoutHeight}
-            rx={spec.radius}
+            rx={spec.itinerarySelector ? 6 : spec.radius}
             fill="none"
             stroke={ringStroke}
             strokeWidth={2.5}

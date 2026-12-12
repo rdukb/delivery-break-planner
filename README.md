@@ -19,13 +19,15 @@ Use **Back to routes** to return to the picker. Choosing a tile starts a fresh p
 
 ---
 
+If you see **Map unavailable**, select stops in **Fixed Itinerary**. The tour and cached planner still work without WebGL. **Find a break** shows the same places, and you can preview or add a break without the map.
+
 ## Guided demo walkthrough
 
-Choose **Guided Demo** on the picker. The tour starts with no break added. It uses cached road routes for both delivery changes. Safeway stays on Leg 9 throughout.
+Choose **Guided Demo** on the picker. Follow the highlighted controls with a click or press **Enter** as focus moves to each step. The tour starts with no break added. It uses cached road routes for both delivery changes. Safeway stays on Leg 9 throughout.
 
 1. **Add a break.** Find **Safeway** at 1305 S Winchester Blvd on Leg 9. Select **Preview**, then **Add Break**. The detour adds about 2 minutes of driving, leaving **9 min 37 sec** for the break. That is **Tight** against the 10-minute minimum.
-2. **Skip and undo.** Select **Stop 6** (Campbell Community Center) on the map or in **Fixed Itinerary**. Choose **Skip Stop 6**, then **Apply Skip**. Driving directly from Stop 5 to Stop 7 saves about 3 minutes. The same Safeway break now **Fits budget** with about 13 minutes available. Select **Undo** to restore Stop 6 and return to **Tight** (9 min 37 sec).
-3. **Replace and revert.** Select **Stop 5** (Rosemary Elementary School), choose **Replace Stop 5**, keep **Campbell Park** selected and choose **Apply Replacement**. About 5 more minutes of driving leaves roughly 4 minutes for Safeway. Select **Revert** to restore Stop 5 and the original 9 min 37 sec, then look for **Walkthrough complete**.
+2. **Skip and undo.** Select **Stop 6** (Campbell Community Center) in **Fixed Itinerary** or on the map. Choose **Skip Stop 6**, then **Apply Skip**. Driving directly from Stop 5 to Stop 7 saves about 3 minutes. The same Safeway break now **Fits budget** with about 13 minutes available. Select **Undo** to restore Stop 6 and return to **Tight** (9 min 37 sec).
+3. **Replace and revert.** Select **Stop 5** (Rosemary Elementary School) in **Fixed Itinerary** or on the map, choose **Replace Stop 5**, keep **Campbell Park** selected and choose **Apply Replacement**. About 5 more minutes of driving leaves roughly 4 minutes for Safeway. Select **Revert** to restore Stop 5 and the original 9 min 37 sec, then look for **Walkthrough complete**.
 
 Choose **Back to routes** to return to the **Guided Demo** tile or **Replay Demo** to restart. Both actions are available throughout the tour.
 
@@ -34,8 +36,8 @@ Choose **Back to routes** to return to the **Guided Demo** tile or **Replay Demo
 ## Using the planner
 
 - Adjust **Extra time budget** to set the time available for both the detour and the break. Set **Minimum break** to the shortest useful stop.
-- Filter by category or leg, or search by place name. Choose **Preview** to see a detour on the map, then **Add Break** to include it in your itinerary.
-- Use **Fit Route** to bring the delivery stops back into view. Open **Help** for a guide to the controls or **Data & routing** for sources and driving estimates. After a delivery change, this control reads **Cached OSRM**.
+- Filter by category or leg, or search by place name. Choose **Preview** to check the detour and remaining break time, then **Add Break** to include it in your itinerary.
+- When the map is available, use **Fit Route** to bring the delivery stops back into view. Open **Help** for a guide to the controls or **Data & routing** for sources and driving estimates. After a delivery change, this control reads **Cached OSRM**.
 - See [Design decisions](docs/DESIGN_DECISIONS.md) for how the finish target and delivery changes affect your available time.
 
 ### Available delivery changes

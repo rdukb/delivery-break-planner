@@ -568,7 +568,7 @@ export function deriveGuidedDemoState(params: {
         stepId: "off_script",
         targetControl: null,
         message:
-          "Select Stop 5 (Rosemary Elementary School) in the Replace panel, or close it and pick Stop 5 on the map.",
+          "Select Stop 5 (Rosemary Elementary School) in the Replace panel, or close it and pick Stop 5 in Fixed Itinerary.",
         usesInlineCallout: false,
         isOffScript: true,
         isRoutingError: false,

@@ -96,7 +96,6 @@ interface CandidateCardProps {
   isAdded: boolean;
   demoHighlightAction?: "preview" | "add" | null;
   isDimmedForDemo?: boolean;
-  cardRef?: React.Ref<HTMLElement>;
   checkingLiveLegKey?: string | null;
   onCheckLiveLeg?: (placeId: string, legIndex: LegIndex) => void;
   onPreview: (candidate: EvaluatedCandidate) => void;
@@ -112,7 +111,6 @@ export function CandidateCard({
   isAdded,
   demoHighlightAction = null,
   isDimmedForDemo = false,
-  cardRef,
   checkingLiveLegKey,
   onCheckLiveLeg,
   onPreview,
@@ -141,7 +139,6 @@ export function CandidateCard({
 
   return (
     <article
-      ref={cardRef}
       data-candidate-id={place.id}
       data-demo-target-card={demoHighlightAction ? "true" : undefined}
       className={`rounded-lg border p-3 transition-all ${borderStyle} ${
@@ -329,7 +326,7 @@ export function CandidateCard({
             demoHighlightAction === "preview" ? "safeway_preview" : undefined
           }
           onClick={() => onPreview(candidate)}
-          aria-label={`Preview ${place.name} on map and inspect Overture details`}
+          aria-label={`Preview ${place.name} and inspect Overture details`}
           className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold shadow-2xs transition-colors ${
             demoHighlightAction === "preview"
               ? "demo-next-ring border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700"

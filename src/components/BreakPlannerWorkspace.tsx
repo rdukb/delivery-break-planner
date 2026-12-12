@@ -248,7 +248,6 @@ function PlannerSession({
   const sampleSafewayPlaceId = isSampleActive
     ? findSampleSafewayCandidate(activeCache)?.place.id ?? null
     : null;
-  const safewayCardRef = useRef<HTMLElement | null>(null);
 
   // Effective route (baseline cached preset, OR updated with cached Replace or Skip legs)
   const effectiveRoute = useMemo(() => {
@@ -321,7 +320,7 @@ function PlannerSession({
     [stopSelection, activeDispatchEdit, activeCache.stops, skipStopIndex]
   );
 
-  // Announce each new plan and bring Safeway into view without adding it.
+  // Announce each new plan.
   useEffect(() => {
     if (!isSampleActive) {
       setAnnouncement(
@@ -332,13 +331,6 @@ function PlannerSession({
     setAnnouncement(
       "Guided Demo, step 1 of 3. Preview Safeway at 1305 S Winchester Blvd on Leg 9."
     );
-    const raf = requestAnimationFrame(() => {
-      safewayCardRef.current?.scrollIntoView({
-        behavior: "instant",
-        block: "center",
-      });
-    });
-    return () => cancelAnimationFrame(raf);
   }, [isSampleActive, activeCache, activePresetId]);
 
   // Show the bridge while the selected leg is removed. Undo restores the
@@ -822,7 +814,7 @@ function PlannerSession({
       sampleSafewayPlaceId !== null &&
       addedTarget?.placeId === sampleSafewayPlaceId &&
       addedTarget?.legIndex === SAMPLE_SCENARIO_CONFIG.safewayLegIndex;
-    let completedTour = false;
+    let advancedTour = false;
     if (isSampleActive && hasSafewayOnLeg9) {
       if (
         demoStage === "ch2_skip_and_undo" &&
@@ -830,6 +822,8 @@ function PlannerSession({
         activeDispatchEdit.skippedStopIndex ===
           SAMPLE_SCENARIO_CONFIG.skipStopIndex
       ) {
+        advancedTour = true;
+        setIsItineraryCompact(false);
         setDemoStage("ch3_replace_and_revert");
         setSelectedLandmarkId(UNCACHED_REPLACEMENT_LANDMARKS[0].id);
       } else if (
@@ -840,12 +834,12 @@ function PlannerSession({
         activeDispatchEdit.replacementStop.name ===
           SAMPLE_SCENARIO_CONFIG.replaceLandmarkName
       ) {
-        completedTour = true;
+        advancedTour = true;
         setDemoStage("complete");
       }
     }
 
-    if (source === "keyboard" && !completedTour) {
+    if (source === "keyboard" && !advancedTour) {
       focusOriginStopControl(originStopIndex);
     }
     setAnnouncement(
@@ -924,6 +918,7 @@ function PlannerSession({
       legIndex === SAMPLE_SCENARIO_CONFIG.safewayLegIndex &&
       !activeDispatchEdit
     ) {
+      setIsItineraryCompact(false);
       setDemoStage("ch2_skip_and_undo");
     }
     setAnnouncement(
@@ -982,18 +977,12 @@ function PlannerSession({
     ]
   );
 
-  const isInlineSpotlight = Boolean(guidedDemo?.usesInlineCallout);
-
   const demoHighlightStopIndex =
     guidedDemo?.targetControl === "stop6_select"
       ? SAMPLE_SCENARIO_CONFIG.skipStopIndex
       : guidedDemo?.targetControl === "stop5_select"
         ? SAMPLE_SCENARIO_CONFIG.replaceStopIndex
         : null;
-  // Never highlight the itinerary simultaneously while a map pin spotlight is active (itinerary stays keyboard-usable)
-  const itineraryDemoHighlightStopIndex = isInlineSpotlight
-    ? null
-    : demoHighlightStopIndex;
   const demoHighlightStopTone: "amber" | "indigo" =
     guidedDemo?.targetControl === "stop5_select" ? "indigo" : "amber";
   const demoHighlightStopBadge =
@@ -1154,10 +1143,10 @@ function PlannerSession({
             onSelectLegFilter={setLegFilter}
             onRemoveAddedBreak={handleRemoveAddedBreak}
             onDismissPreview={handleDismissPreview}
-            demoHighlightStopIndex={itineraryDemoHighlightStopIndex}
+            demoHighlightStopIndex={demoHighlightStopIndex}
             demoHighlightStopTone={demoHighlightStopTone}
             demoHighlightStopBadge={
-              itineraryDemoHighlightStopIndex !== null &&
+              demoHighlightStopIndex !== null &&
               guidedDemo?.targetControl === "stop5_select"
                 ? "Next: Replace"
                 : null
@@ -1443,7 +1432,6 @@ function PlannerSession({
                         isAdded={isAdded}
                         demoHighlightAction={demoHighlightAction}
                         isDimmedForDemo={isDimmedForDemo}
-                        cardRef={isDemoSafeway ? safewayCardRef : undefined}
                         onCheckLiveLeg={
                           activeDispatchEdit
                             ? handleCheckCandidateLeg
@@ -1543,7 +1531,7 @@ function PlannerSession({
       </main>
 
       {/* Unified Driver.js-style spotlight + single short callout across all real demo actions (Preview -> Revert) */}
-      {isSampleActive && <DemoSpotlightOverlay guidedDemo={guidedDemo} />}
+      {isSampleActive && <DemoSpotlightOverlay key={guidedDemo?.targetControl} guidedDemo={guidedDemo} />}
     </div>
   );
 }

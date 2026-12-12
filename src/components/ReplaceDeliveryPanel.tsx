@@ -60,13 +60,13 @@ export function ReplaceDeliveryPanel({
 
   // Bring the guided-demo target landmark comfortably into view inside the scrollable panel
   useEffect(() => {
-    if (demoHighlightLandmarkId && demoLandmarkLabelRef.current) {
+    if (demoLandmarkLabelRef.current) {
       demoLandmarkLabelRef.current.scrollIntoView({
-        behavior: "smooth",
+        behavior: "instant",
         block: "nearest",
       });
     }
-  }, [demoHighlightLandmarkId]);
+  }, [demoHighlightLandmarkId, demoHighlightApply]);
 
   // Move focus into the replacement landmark radio group when opened via keyboard
   useEffect(() => {
@@ -132,7 +132,7 @@ export function ReplaceDeliveryPanel({
           onClose("keyboard");
         }
       }}
-      className="flex min-h-[168px] max-h-[40vh] shrink flex-col overflow-hidden border-b-2 border-indigo-600 bg-indigo-50/40"
+      className="flex min-h-[246px] max-h-[40vh] shrink flex-col overflow-hidden border-b-2 border-indigo-600 bg-indigo-50/40"
     >
       {/* Pinned Panel Header */}
       <div className="shrink-0 flex items-center justify-between gap-2 border-b border-indigo-200/70 bg-indigo-50/90 px-3.5 py-2">
@@ -209,7 +209,7 @@ export function ReplaceDeliveryPanel({
               return (
                 <label
                   key={landmark.id}
-                  ref={isDemoTargetLandmark ? demoLandmarkLabelRef : undefined}
+                  ref={isDemoTargetLandmark || (demoHighlightApply && checked) ? demoLandmarkLabelRef : undefined}
                   data-testid={`replace-landmark-${landmark.id}`}
                   data-demo-next={
                     isDemoTargetLandmark ? "landmark_campbell_park" : undefined
