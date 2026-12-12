@@ -137,9 +137,6 @@ export function ReplaceDeliveryPanel({
           <h3 className="text-xs font-bold text-slate-900">
             Replace Delivery Stop
           </h3>
-          <span className="rounded-full border border-indigo-200 bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800">
-            Live OSRM
-          </span>
         </div>
         <button
           type="button"
@@ -232,11 +229,11 @@ export function ReplaceDeliveryPanel({
                         {landmark.name}
                       </span>
                       {isDemoTargetLandmark ? (
-                        <span className="shrink-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
-                          Next: Choose
+                        <span className="shrink-0 text-[10px] font-bold uppercase tracking-wide text-indigo-700">
+                          Choose
                         </span>
                       ) : (
-                        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-slate-600">
+                        <span className="shrink-0 text-[10px] font-medium text-slate-500">
                           Uncached
                         </span>
                       )}
@@ -261,10 +258,7 @@ export function ReplaceDeliveryPanel({
         {/* Clear Scope Summary Before Applying */}
         {prevStop && targetStop && nextStop && (
           <div className="rounded-md border border-indigo-200 bg-white/90 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700">
-            <strong className="font-semibold text-indigo-900">
-              Live OSRM:
-            </strong>{" "}
-            recalculates only{" "}
+            Recalculates only{" "}
             <strong className="font-semibold text-slate-900">
               Leg {legK}
             </strong>{" "}
@@ -275,9 +269,9 @@ export function ReplaceDeliveryPanel({
             (Replacement → {nextStop.shortName}), keeps the original finish
             target fixed
             {breakOnChangedLeg && activeBreakName
-              ? `, and atomically rechecks ${activeBreakName} on Leg ${activeBreakLegIndex}.`
+              ? `, and rechecks ${activeBreakName} on Leg ${activeBreakLegIndex}.`
               : activeBreakName
-                ? `. ${activeBreakName} on unchanged Leg ${activeBreakLegIndex} will be rechecked offline against the updated slack.`
+                ? `. ${activeBreakName} on unchanged Leg ${activeBreakLegIndex} will be rechecked against the updated slack.`
                 : "."}
           </div>
         )}
@@ -335,7 +329,7 @@ export function ReplaceDeliveryPanel({
             data-demo-next={demoHighlightApply ? "replace_apply" : undefined}
             onClick={(e) => onApply(e.detail === 0 ? "keyboard" : "pointer")}
             disabled={isLoading}
-            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 ${
+            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-indigo-600 bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 hover:border-indigo-700 disabled:opacity-60 transition-colors ${
               demoHighlightApply ? "demo-next-ring" : ""
             }`}
           >
@@ -350,7 +344,7 @@ export function ReplaceDeliveryPanel({
             ) : (
               <>
                 <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                Apply Replacement (Live)
+                Apply Replacement
               </>
             )}
           </button>
@@ -359,7 +353,7 @@ export function ReplaceDeliveryPanel({
             data-testid="replace-cancel-button"
             onClick={(e) => onClose(e.detail === 0 ? "keyboard" : "pointer")}
             disabled={isLoading}
-            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-100 hover:border-slate-400 disabled:opacity-40 transition-colors"
           >
             Cancel
           </button>

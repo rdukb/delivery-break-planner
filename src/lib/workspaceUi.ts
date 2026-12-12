@@ -381,7 +381,7 @@ export function deriveGuidedDemoState(params: {
       stepId: "off_script",
       targetControl: null,
       message:
-        "You changed the route or time budget during the guide. Click Replay Demo to reset to the 10-stop sample (12 min slack / 10 min min), or Back to Planner to exit.",
+        "You changed the route or time budget during the guide. Click Replay Demo to reset to the 10-stop sample (12 min slack / 10 min minimum break duration), or Back to Planner to exit.",
       usesInlineCallout: false,
       isOffScript: true,
       isRoutingError: false,

@@ -188,7 +188,7 @@ export function ItineraryStrip({
             <button
               type="button"
               onClick={() => onSelectLegFilter("all")}
-              className="text-[10px] font-medium text-blue-700 hover:underline mr-0.5"
+              className="mr-0.5 text-[10px] font-semibold text-blue-700 underline underline-offset-2 hover:text-blue-900"
             >
               All legs
             </button>
@@ -197,7 +197,7 @@ export function ItineraryStrip({
             type="button"
             aria-expanded={!isCompact}
             onClick={onToggleCompact}
-            className="inline-flex items-center gap-0.5 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+            className="inline-flex items-center gap-0.5 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-800 shadow-2xs hover:bg-slate-100 hover:border-slate-400"
           >
             {isCompact ? (
               <>
@@ -245,7 +245,7 @@ export function ItineraryStrip({
                 type="button"
                 aria-expanded={isBreakdownExpanded}
                 onClick={onToggleBreakdownExpanded}
-                className="inline-flex items-center gap-0.5 rounded border border-slate-300/80 bg-white/85 px-1.5 py-0.5 text-[10px] font-semibold text-slate-800 hover:bg-white"
+                className="inline-flex items-center gap-0.5 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-800 shadow-2xs hover:bg-slate-100 hover:border-slate-400"
               >
                 Details
                 {isBreakdownExpanded ? (
@@ -268,10 +268,10 @@ export function ItineraryStrip({
                 onClick={(e) =>
                   onUndoDispatchEdit(e.detail === 0 ? "keyboard" : "pointer")
                 }
-                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[10px] font-semibold shadow-2xs transition-colors ${
                   demoHighlightUndoRevert
                     ? "demo-next-ring border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700"
-                    : "border-indigo-300 bg-white text-indigo-900 hover:bg-indigo-100"
+                    : "border-slate-300 bg-white text-slate-900 hover:bg-slate-100 hover:border-slate-400"
                 }`}
               >
                 <RotateCcw className="h-2.5 w-2.5" aria-hidden="true" />
@@ -569,8 +569,8 @@ export function ItineraryStrip({
                             </span>
                           )}
                           {isReplacedStop && (
-                            <span className="shrink-0 rounded bg-indigo-600 px-1.5 py-0.2 text-[9px] font-bold uppercase tracking-wide text-white">
-                              Replaced · Live OSRM
+                            <span className="shrink-0 text-[10px] font-semibold text-indigo-700 cursor-default">
+                              · Replaced
                             </span>
                           )}
                         </div>

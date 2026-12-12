@@ -30,6 +30,7 @@ import {
   type PreDemoPlannerSnapshot,
 } from "@/lib/workspaceUi";
 import { evaluateAllCandidates } from "@/lib/evaluator";
+import { getFitBadgeClasses } from "@/components/CandidateCard";
 import { formatBreakConstraintWarning } from "@/lib/timeFormatting";
 import {
   buildEffectiveRouteWithSkip,
@@ -607,6 +608,19 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch3ApplyReplace?.targetControl).toBe("replace_apply");
     expect(ch3ApplyReplace?.usesInlineCallout).toBe(true);
     expect(ch3ApplyReplace?.message).toContain("Campbell Park");
+    expect(ch3ApplyReplace?.message).toContain("Apply Replacement");
+    expect(ch3ApplyReplace?.message).not.toContain("Apply Replacement (Live)");
+
+    // Status labels (Fits budget, Tight, Over Budget, Route Unavailable) must stay non-button-like
+    for (const status of [
+      "fits",
+      "tight",
+      "over_budget",
+      "route_unavailable",
+    ] as const) {
+      const meta = getFitBadgeClasses(status);
+      expect(meta.className).not.toMatch(/border|rounded-full|hover:|cursor-pointer/);
+    }
 
     const campbellPark = UNCACHED_REPLACEMENT_LANDMARKS.find(
       (l) => l.id === "uncached-campbell-park"

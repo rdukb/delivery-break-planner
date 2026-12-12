@@ -10,10 +10,18 @@
   color-scheme: light;
 }
 
-/* Accessible focus indicators following Modern Web Guidance */
+/* Accessible focus indicators and interactive cursors following Modern Web Guidance */
 :where(a:any-link, button, input, select, [tabindex="0"]):focus-visible {
   outline: 2px solid #2563eb;
   outline-offset: 2px;
+}
+
+:where(button:not(:disabled), a[href], select:not(:disabled)) {
+  cursor: pointer;
+}
+
+:where(button:disabled, select:disabled) {
+  cursor: not-allowed;
 }
 
 .visually-hidden:where(:not(:focus-within, :active)) {
@@ -72,6 +80,11 @@
 .maplibregl-ctrl-attrib {
   font-size: 10px !important;
   background: rgba(255, 255, 255, 0.85) !important;
+}
+
+.maplibregl-ctrl-attrib a {
+  text-decoration: underline !important;
+  text-underline-offset: 2px;
 }
 
 @keyframes demo-stop-pulse {

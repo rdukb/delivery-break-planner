@@ -19,7 +19,7 @@ import { extractSourceDatasets } from "@/lib/overture";
 import { formatPrimaryCategory } from "@/lib/categories";
 import { formatAddedDrive } from "@/lib/evaluator";
 import { formatBreakTimeLeftShortCell } from "@/lib/timeFormatting";
-import { getFitBadgeClasses } from "@/components/CandidateCard";
+import { FitStatusLabel } from "@/components/CandidateCard";
 
 interface CandidateInspectorProps {
   candidate: EvaluatedCandidate;
@@ -161,7 +161,6 @@ export function CandidateInspector({
                   const isSelected = legOpt.legIndex === activeLegOption.legIndex;
                   const isBest =
                     legOpt.legIndex === candidate.selectedLeg.legIndex;
-                  const badge = getFitBadgeClasses(legOpt.status);
                   const stopLeftCell = formatBreakTimeLeftShortCell(
                     legOpt.timeLeftSec,
                     minStopSec
@@ -180,15 +179,15 @@ export function CandidateInspector({
                         <button
                           type="button"
                           onClick={() => onSelectLegToPreview(legOpt.legIndex)}
-                          className="text-left hover:text-blue-700"
+                          className="group text-left"
                         >
                           <div className="flex items-center gap-1">
-                            <span className="font-semibold text-slate-900">
+                            <span className="font-semibold text-slate-900 underline decoration-slate-300 underline-offset-2 group-hover:text-blue-700 group-hover:decoration-blue-600">
                               Leg {legOpt.legIndex}
                             </span>
                             {isBest && (
-                              <span className="rounded bg-blue-100 px-1 py-0.2 text-[9px] font-bold text-blue-800">
-                                BEST
+                              <span className="text-[9px] font-bold uppercase tracking-wide text-blue-700">
+                                Best
                               </span>
                             )}
                           </div>
@@ -239,11 +238,7 @@ export function CandidateInspector({
                             Check live
                           </button>
                         ) : (
-                          <span
-                            className={`inline-flex rounded-full border px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}
-                          >
-                            {badge.label}
-                          </span>
+                          <FitStatusLabel status={legOpt.status} compact />
                         )}
                       </td>
                     </tr>
@@ -272,7 +267,7 @@ export function CandidateInspector({
                   type="button"
                   onClick={handleCopyGersId}
                   aria-label="Copy Overture GERS ID"
-                  className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                  className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-800 shadow-2xs hover:bg-slate-100 hover:border-slate-400"
                 >
                   {copiedId ? (
                     <>
@@ -349,22 +344,22 @@ export function CandidateInspector({
         </div>
 
         {/* Footer Actions: Google Maps Verification + Add/Remove Break */}
-        <div className="flex flex-wrap items-center gap-2 pt-0.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <a
             href={googleMapsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+            className="inline-flex items-center gap-1 rounded px-1 py-1 text-xs font-semibold text-blue-700 underline underline-offset-2 hover:text-blue-900"
           >
             Check live hours in Google Maps
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </a>
 
           {isAdded ? (
             <button
               type="button"
               onClick={onRemoveBreak}
-              className="inline-flex items-center justify-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+              className="inline-flex items-center justify-center gap-1 rounded-md border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 shadow-2xs hover:bg-rose-50 hover:border-rose-400"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               Remove
@@ -376,7 +371,7 @@ export function CandidateInspector({
               onClick={() =>
                 onAddBreakOnLeg(candidate, activeLegOption.legIndex)
               }
-              className="inline-flex items-center justify-center gap-1 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-900 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-slate-800 disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Add on Leg {activeLegOption.legIndex}

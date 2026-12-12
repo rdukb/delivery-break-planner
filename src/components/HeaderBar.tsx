@@ -245,14 +245,15 @@ export function HeaderBar({
             </div>
             {activeDispatchEdit && (
               <span
-                className={`rounded-full border px-2 py-0.2 text-[10px] font-bold tabular-nums ${
+                className={`cursor-default select-none pl-1 text-[11px] font-bold tabular-nums ${
                   effectiveSlackSec <= 0
-                    ? "border-rose-300 bg-rose-50 text-rose-800"
+                    ? "text-rose-800"
                     : editDeltaSec < 0
-                      ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-                      : "border-indigo-200 bg-indigo-50 text-indigo-800"
+                      ? "text-emerald-800"
+                      : "text-indigo-800"
                 }`}
               >
+                ·{" "}
                 {effectiveSlackSec <= 0
                   ? "0m left"
                   : `${effectiveSlackMins}m left`}
@@ -260,21 +261,21 @@ export function HeaderBar({
             )}
           </div>
 
-          {/* Min On-Site Stop Time Control */}
+          {/* Minimum Break Duration Control */}
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50/80 px-2 py-1">
             <label
               htmlFor="min-stop-select"
               className="text-[11px] font-semibold text-slate-700 whitespace-nowrap"
             >
-              Min Stop
+              Minimum break duration
             </label>
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                aria-label="Decrease minimum on-site stop time"
+                aria-label="Decrease minimum break duration"
                 disabled={minStopMin <= 5}
                 onClick={() => onMinStopMinChange(Math.max(5, minStopMin - 1))}
-                className="flex h-5.5 w-5.5 items-center justify-center rounded border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                className="flex h-5.5 w-5.5 items-center justify-center rounded border border-slate-300 bg-white text-xs font-bold text-slate-800 shadow-2xs hover:bg-slate-100 hover:border-slate-400 disabled:opacity-40"
               >
                 −
               </button>
@@ -282,7 +283,7 @@ export function HeaderBar({
                 id="min-stop-select"
                 value={minStopMin}
                 onChange={(e) => onMinStopMinChange(Number(e.target.value))}
-                className="h-5.5 rounded border border-slate-200 bg-white px-1 text-[11px] font-bold text-slate-900 tabular-nums"
+                className="h-5.5 rounded border border-slate-300 bg-white px-1 text-[11px] font-bold text-slate-900 tabular-nums"
               >
                 {Array.from({ length: 11 }, (_, idx) => idx + 5).map((m) => (
                   <option key={m} value={m}>
@@ -292,10 +293,10 @@ export function HeaderBar({
               </select>
               <button
                 type="button"
-                aria-label="Increase minimum on-site stop time"
+                aria-label="Increase minimum break duration"
                 disabled={minStopMin >= 15}
                 onClick={() => onMinStopMinChange(Math.min(15, minStopMin + 1))}
-                className="flex h-5.5 w-5.5 items-center justify-center rounded border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-40"
+                className="flex h-5.5 w-5.5 items-center justify-center rounded border border-slate-300 bg-white text-xs font-bold text-slate-800 shadow-2xs hover:bg-slate-100 hover:border-slate-400 disabled:opacity-40"
               >
                 +
               </button>
@@ -377,7 +378,7 @@ export function HeaderBar({
           {importStatus && (
             <span
               role="status"
-              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-900"
+              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 cursor-default text-[11px] font-semibold text-emerald-800"
             >
               <FileCheck2
                 className="h-3 w-3 text-emerald-600 shrink-0"
@@ -495,10 +496,10 @@ export function HeaderBar({
                   prev === "route-files" ? "none" : "route-files"
                 )
               }
-              className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+              className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold shadow-2xs transition-colors ${
                 openPopover === "route-files"
                   ? "border-slate-400 bg-slate-100 text-slate-950"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950"
+                  : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:border-slate-400"
               }`}
             >
               <FolderOpen
@@ -541,13 +542,15 @@ export function HeaderBar({
                   href="/examples/campbell-10-delivery-route.json"
                   download="campbell-10-delivery-route.json"
                   onClick={() => setOpenPopover("none")}
-                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100"
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-blue-700 hover:bg-slate-100 hover:text-blue-900"
                 >
                   <Download
-                    className="h-3.5 w-3.5 shrink-0 text-slate-500"
+                    className="h-3.5 w-3.5 shrink-0 text-blue-600"
                     aria-hidden="true"
                   />
-                  <span>Download 10-Stop JSON</span>
+                  <span className="underline underline-offset-2">
+                    Download 10-Stop JSON
+                  </span>
                 </a>
                 <p className="mt-1 border-t border-slate-100 px-2.5 pt-1.5 pb-1 text-[10px] leading-snug text-slate-500">
                   Supports bundled Campbell / West SJ example JSON files
@@ -569,12 +572,12 @@ export function HeaderBar({
                   prev === "data-details" ? "none" : "data-details"
                 )
               }
-              className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+              className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold shadow-2xs transition-colors ${
                 openPopover === "data-details"
                   ? "border-slate-400 bg-slate-100 text-slate-950"
                   : activeDispatchEdit
-                    ? "border-indigo-200 bg-indigo-50 text-indigo-900 hover:bg-indigo-100/80"
-                    : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                    ? "border-indigo-300 bg-indigo-50 text-indigo-900 hover:bg-indigo-100"
+                    : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:border-slate-400"
               }`}
             >
               <span

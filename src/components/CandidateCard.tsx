@@ -5,12 +5,15 @@ import {
   AlertTriangle,
   Car,
   Check,
+  CheckCircle2,
   Clock,
   Eye,
   Loader2,
+  MinusCircle,
   Plus,
   RefreshCw,
   Trash2,
+  XCircle,
 } from "lucide-react";
 import type {
   EvaluatedCandidate,
@@ -33,28 +36,56 @@ export function getFitBadgeClasses(status: FitStatus): {
     case "fits":
       return {
         label: "Fits budget",
-        className:
-          "border-emerald-200 bg-emerald-50 text-emerald-800",
+        className: "text-emerald-800",
       };
     case "tight":
       return {
         label: "Tight",
-        className:
-          "border-amber-200 bg-amber-50 text-amber-800",
+        className: "text-amber-900",
       };
     case "over_budget":
       return {
         label: "Over Budget",
-        className:
-          "border-rose-200 bg-rose-50 text-rose-800",
+        className: "text-rose-800",
       };
     case "route_unavailable":
       return {
         label: "Route Unavailable",
-        className:
-          "border-slate-300 bg-slate-100 text-slate-700",
+        className: "text-slate-600",
       };
   }
+}
+
+export function FitStatusLabel({
+  status,
+  compact = false,
+}: {
+  status: FitStatus;
+  compact?: boolean;
+}) {
+  const meta = getFitBadgeClasses(status);
+  const iconClass = compact ? "h-3 w-3 shrink-0" : "h-3.5 w-3.5 shrink-0";
+
+  return (
+    <span
+      data-testid="fit-status-label"
+      data-fit-status={status}
+      className={`shrink-0 inline-flex items-center gap-1 cursor-default select-none font-semibold whitespace-nowrap ${
+        compact ? "text-[10px]" : "text-[11px]"
+      } ${meta.className}`}
+    >
+      {status === "fits" ? (
+        <CheckCircle2 className={iconClass} aria-hidden="true" />
+      ) : status === "tight" ? (
+        <AlertTriangle className={iconClass} aria-hidden="true" />
+      ) : status === "over_budget" ? (
+        <XCircle className={iconClass} aria-hidden="true" />
+      ) : (
+        <MinusCircle className={iconClass} aria-hidden="true" />
+      )}
+      <span>{meta.label}</span>
+    </span>
+  );
 }
 
 interface CandidateCardProps {
@@ -90,7 +121,6 @@ export function CandidateCard({
 }: CandidateCardProps) {
   const { place, selectedLeg, fitStatus, addedDriveSec, timeLeftSec } =
     candidate;
-  const badge = getFitBadgeClasses(fitStatus);
   const routeAvailable = selectedLeg.routeAvailable;
   const timeLeftLabel = formatBreakTimeLeftValue(timeLeftSec, minStopSec);
   const constraintWarning = formatBreakConstraintWarning(
@@ -129,12 +159,12 @@ export function CandidateCard({
           className="group text-left min-w-0 flex-1 rounded focus-visible:outline-offset-2"
         >
           <div className="flex items-center gap-1.5">
-            <h3 className="text-sm font-semibold text-slate-900 group-hover:text-blue-700 truncate">
+            <h3 className="text-sm font-semibold text-slate-900 group-hover:text-blue-700 group-hover:underline underline-offset-2 truncate">
               {place.name}
             </h3>
             {place.operatingStatus === "unverified" && (
               <span
-                className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900"
+                className="inline-flex shrink-0 items-center gap-0.5 text-[10px] font-semibold text-amber-800 cursor-default"
                 title="Overture status: Unverified"
               >
                 <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
@@ -142,28 +172,34 @@ export function CandidateCard({
               </span>
             )}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+          <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-600">
+            <span className="font-medium text-slate-700">
               {formatPrimaryCategory(place.primaryCategory)}
             </span>
             {place.breakNeed === "grocery_restroom" && (
-              <span className="inline-flex items-center rounded border border-amber-200 bg-amber-50/70 px-1.5 py-0.5 text-[10px] font-medium text-amber-900">
-                Restroom unconfirmed
-              </span>
+              <>
+                <span aria-hidden="true" className="text-slate-300">
+                  ·
+                </span>
+                <span className="text-[10px] font-semibold text-amber-900">
+                  Restroom unconfirmed
+                </span>
+              </>
             )}
             {place.addressFreeform && (
-              <span className="text-[11px] text-slate-500 truncate max-w-[195px]">
-                {place.addressFreeform}
-              </span>
+              <>
+                <span aria-hidden="true" className="text-slate-300">
+                  ·
+                </span>
+                <span className="text-[11px] text-slate-500 truncate max-w-[195px]">
+                  {place.addressFreeform}
+                </span>
+              </>
             )}
           </div>
         </button>
 
-        <span
-          className={`shrink-0 inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}
-        >
-          {badge.label}
-        </span>
+        <FitStatusLabel status={fitStatus} />
       </div>
 
       {/* Insertion Leg Line */}
@@ -294,12 +330,12 @@ export function CandidateCard({
           }
           onClick={() => onPreview(candidate)}
           aria-label={`Preview ${place.name} on map and inspect Overture details`}
-          className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+          className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold shadow-2xs transition-colors ${
             demoHighlightAction === "preview"
               ? "demo-next-ring border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700"
               : isPreviewed
-                ? "border-amber-400 bg-amber-100 text-amber-950"
-                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                ? "border-amber-500 bg-amber-50 text-amber-950 hover:bg-amber-100"
+                : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:border-slate-400"
           }`}
         >
           <Eye className="h-3.5 w-3.5" aria-hidden="true" />
@@ -311,7 +347,7 @@ export function CandidateCard({
             type="button"
             onClick={onRemoveBreak}
             aria-label={`Remove ${place.name} from itinerary`}
-            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100 transition-colors"
+            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-rose-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-700 shadow-2xs hover:bg-rose-50 hover:border-rose-400 transition-colors"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             Remove Break
@@ -325,12 +361,10 @@ export function CandidateCard({
             disabled={!routeAvailable}
             onClick={() => onAddBreak(candidate)}
             aria-label={`Add ${place.name} as break on Leg ${selectedLeg.legIndex}`}
-            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
+            className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold shadow-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
               demoHighlightAction === "add"
-                ? "demo-next-ring bg-emerald-600 text-white hover:bg-emerald-700"
-                : fitStatus === "fits"
-                  ? "bg-slate-900 text-white hover:bg-slate-800"
-                  : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50"
+                ? "demo-next-ring border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800"
+                : "border-slate-900 bg-slate-900 text-white hover:bg-slate-800"
             }`}
           >
             {isAdded ? (
