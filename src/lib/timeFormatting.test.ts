@@ -8,6 +8,22 @@ import {
 } from "@/lib/timeFormatting";
 
 describe("Boundary-safe break duration formatting", () => {
+  it("shows the 8-stop Shell allowance on Leg 3 to the nearest second", () => {
+    const available = 15 * 60 - (284.9 - 255.6);
+    expect(classifyFitStatus(true, available, 480)).toBe("fits");
+    expect(formatBreakTimeLeftValue(available, 480)).toBe("14m 31s");
+    expect(formatBreakTimeLeftCompact(available, 480)).toBe("14m 31s left");
+    expect(formatBreakTimeLeftShortCell(available, 480)).toBe("14m 31s");
+    expect(formatBreakTimeLeftValue(899.9, 480)).toBe("14m 59s");
+  });
+
+  it("keeps the same seconds on a Tight card and its warning", () => {
+    expect(formatBreakTimeLeftValue(245, 600)).toBe("4m 5s");
+    expect(formatBreakConstraintWarning("tight", 245, 600)).toBe(
+      "4 min 5 sec available (10 min minimum)"
+    );
+  });
+
   it("formats 577s (9m 37s) against 10m (600s) minimum without rounding up to 10 min", () => {
     const status = classifyFitStatus(true, 577, 600);
     expect(status).toBe("tight");

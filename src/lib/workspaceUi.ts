@@ -20,7 +20,7 @@ import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 import type { StopActionMode } from "@/lib/stopSelection";
 import {
   formatBreakTimeLeftValue,
-  needsExactSecondsForAvailable,
+  formatAvailableTimeLong,
 } from "@/lib/timeFormatting";
 import { formatSignedMinutes } from "@/lib/replaceDelivery";
 
@@ -155,20 +155,7 @@ export function formatLongBreakTime(
     const mins = Math.round(shortfall / 60);
     return `over budget by ${mins} ${mins === 1 ? "min" : "min"}`;
   }
-  if (needsExactSecondsForAvailable(timeLeftSec, minStopSec)) {
-    const boundedSec = Math.min(
-      Math.max(1, Math.round(timeLeftSec)),
-      Math.max(1, Math.floor(minStopSec) - 1)
-    );
-    const mins = Math.floor(boundedSec / 60);
-    const secs = boundedSec % 60;
-    return mins === 0
-      ? `${secs} sec`
-      : secs === 0
-        ? `${mins} min`
-        : `${mins} min ${secs} sec`;
-  }
-  return `about ${Math.max(1, Math.round(timeLeftSec / 60))} minutes`;
+  return formatAvailableTimeLong(timeLeftSec, minStopSec);
 }
 
 export function formatGuidedCh2AfterSkipCopy(

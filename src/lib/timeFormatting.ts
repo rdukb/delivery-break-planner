@@ -26,27 +26,18 @@ function formatMinSecCompact(wholeSeconds: number): string {
   return `${mins}m ${secs}s`;
 }
 
-/**
- * Returns true when whole-minute rounding would cross or obscure a decision boundary:
- * - Tight break within 60s of minStopSec, or whose Math.round would hit/exceed minStopMin
- * - Tight break below 60 seconds (e.g. 42s)
- */
-export function needsExactSecondsForAvailable(
-  availableSec: number,
-  minStopSec: number
-): boolean {
-  if (!Number.isFinite(availableSec) || availableSec <= 0) {
-    return false;
-  }
-  if (availableSec >= minStopSec) {
-    return false;
-  }
-  const minStopMin = Math.round(minStopSec / 60);
-  return (
-    availableSec < 60 ||
-    Math.round(availableSec / 60) >= minStopMin ||
-    minStopSec - availableSec < 60
-  );
+// Round cached estimates to seconds, without crossing a whole minute
+// or making a Tight break appear to reach the minimum.
+function availableSeconds(availableSec: number, minStopSec: number): number {
+  const rounded = Math.max(1, Math.round(availableSec));
+  const seconds = rounded > availableSec && rounded % 60 === 0 ? rounded - 1 : rounded;
+  return availableSec < minStopSec
+    ? Math.min(seconds, Math.ceil(minStopSec) - 1)
+    : seconds;
+}
+
+export function formatAvailableTimeLong(availableSec: number, minStopSec: number) {
+  return formatMinSecLong(availableSeconds(availableSec, minStopSec));
 }
 
 /**
@@ -84,19 +75,8 @@ export function formatBreakTimeLeftValue(
     return `Over by ${mins} min`;
   }
 
-  if (needsExactSecondsForAvailable(availableSec, minStopSec)) {
-    // Round to nearest whole second, strictly clamped <= minStopSec - 1 so 599.8s never displays 10m 0s
-    const boundedSec = Math.min(
-      Math.max(1, Math.round(availableSec)),
-      Math.max(1, Math.floor(minStopSec) - 1)
-    );
-    return formatMinSecCompact(boundedSec);
-  }
-
-  // Safe whole-minute display:
-  // For Tight, floor/round is guaranteed < minStopMin; for Fits, round is guaranteed >= minStopMin.
-  const roundedMins = Math.round(availableSec / 60);
-  return `${roundedMins} min`;
+  const seconds = availableSeconds(availableSec, minStopSec);
+  return seconds % 60 === 0 ? `${seconds / 60} min` : formatMinSecCompact(seconds);
 }
 
 /**
@@ -144,14 +124,7 @@ export function formatBreakTimeLeftShortCell(
     }
     return `-${Math.round(shortfall / 60)}m`;
   }
-  if (needsExactSecondsForAvailable(availableSec, minStopSec)) {
-    const boundedSec = Math.min(
-      Math.max(1, Math.round(availableSec)),
-      Math.max(1, Math.floor(minStopSec) - 1)
-    );
-    return formatMinSecCompact(boundedSec);
-  }
-  return `${Math.round(availableSec / 60)}m`;
+  return formatMinSecCompact(availableSeconds(availableSec, minStopSec));
 }
 
 /**
@@ -184,16 +157,8 @@ export function formatBreakConstraintWarning(
   }
 
   if (fitStatus === "tight") {
-    const safeSec = availableSec ?? 0;
-    if (needsExactSecondsForAvailable(safeSec, minStopSec)) {
-      const boundedSec = Math.min(
-        Math.max(1, Math.round(safeSec)),
-        Math.max(1, Math.floor(minStopSec) - 1)
-      );
-      return `${formatMinSecLong(boundedSec)} available (${minStopMin} min minimum)`;
-    }
-    const mins = Math.max(1, Math.round(safeSec / 60));
-    return `${mins} min available (${minStopMin} min minimum)`;
+    const time = formatAvailableTimeLong(availableSec ?? 0, minStopSec);
+    return `${time} available (${minStopMin} min minimum)`;
   }
 
   // over_budget

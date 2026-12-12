@@ -74,6 +74,19 @@ const CARTO_POSITRON_FALLBACK_STYLE: maplibregl.StyleSpecification = {
   ],
 };
 
+function popupLabel(title: string, detail: string) {
+  const label = document.createElement("div");
+  label.className = "text-xs text-slate-900";
+  const heading = document.createElement("div");
+  heading.className = "font-bold";
+  heading.textContent = title;
+  const description = document.createElement("div");
+  description.className = "mt-0.5 text-[11px] text-slate-600";
+  description.textContent = detail;
+  label.append(heading, description);
+  return label;
+}
+
 function fitStatusColor(status: string): string {
   switch (status) {
     case "fits":
@@ -480,15 +493,8 @@ export function RouteMap({
       if (!feature || feature.geometry.type !== "Point") return;
       const coords = feature.geometry.coordinates as [number, number];
       const props = feature.properties ?? {};
-      const html = `
-        <div style="font-size:12px;line-height:1.35;color:#0f172a;">
-          <div style="font-weight:700;">${String(props.name ?? "")}</div>
-          <div style="font-size:11px;color:#475569;margin-top:2px;">
-            ${String(props.summary ?? "")}
-          </div>
-        </div>
-      `;
-      popup.setLngLat(coords).setHTML(html).addTo(map);
+      const label = popupLabel(String(props.name ?? ""), String(props.summary ?? ""));
+      popup.setLngLat(coords).setDOMContent(label).addTo(map);
     });
 
     map.on("mouseleave", "candidate-circles", () => {
@@ -710,26 +716,18 @@ export function RouteMap({
         wrapper.appendChild(tag);
       }
 
+      const stopLabel = isStart
+        ? "Start (S)"
+        : isSkipped
+          ? `Stop ${stop.code} (Skipped)`
+          : isReplaced
+            ? `Stop ${stop.code} (Replaced · Cached OSRM)`
+            : `Fixed Stop ${stop.code}`;
       const tooltip = new maplibregl.Popup({
         closeButton: false,
         closeOnClick: false,
         offset: 16,
-      }).setHTML(
-        `<div style="font-size:12px;color:#0f172a;">
-          <div style="font-weight:700;">${
-            isStart
-              ? "Start (S)"
-              : isSkipped
-                ? `Stop ${stop.code} (Skipped)`
-                : isReplaced
-                  ? `Stop ${stop.code} (Replaced · Cached OSRM)`
-                  : `Fixed Stop ${stop.code}`
-          }: ${stop.shortName}</div>
-          <div style="font-size:11px;color:#475569;margin-top:2px;">${
-            stop.address
-          }</div>
-        </div>`
-      );
+      }).setDOMContent(popupLabel(`${stopLabel}: ${stop.shortName}`, stop.address));
 
       const marker = new maplibregl.Marker({
         element: wrapper,

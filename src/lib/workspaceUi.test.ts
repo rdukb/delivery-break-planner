@@ -548,7 +548,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch2Undo?.stepId).toBe("ch2_undo_skip");
     expect(ch2Undo?.targetControl).toBe("dispatch_undo");
     expect(ch2Undo?.usesInlineCallout).toBe(true);
-    expect(ch2Undo?.message).toContain("about 13 minutes");
+    expect(ch2Undo?.message).toContain("13 min 5 sec");
     expect(ch2Undo?.stage).not.toBe("complete");
 
     // --- CHAPTER 3: Replace Stop 5 with Campbell Park (already selected by default) & Revert ---
@@ -659,7 +659,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
     expect(ch3Revert?.isOffScript).toBe(false);
     expect(ch3Revert?.message).toContain("Campbell Park");
     expect(ch3Revert?.message).toContain("9 min 37 sec");
-    expect(ch3Revert?.message).toContain("4 min");
+    expect(ch3Revert?.message).toContain("4m 5s");
     expect(ch3Revert?.message).toContain("Revert");
 
     // --- COMPLETE (only after Revert succeeds) ---
