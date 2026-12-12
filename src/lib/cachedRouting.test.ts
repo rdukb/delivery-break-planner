@@ -2,7 +2,10 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as evaluate } from "@/app/api/evaluate/route";
 import { GET as route, POST } from "@/app/api/route/route";
+import { ROUTE_PRESETS } from "@/data/itinerary";
 import { evaluateCandidate } from "@/lib/evaluator";
+import type { PresetId } from "@/types/planner";
+import edits from "../../data/route_cache_campbell_edits.json";
 import {
   UNCACHED_REPLACEMENT_LANDMARKS,
   buildEffectiveRouteWithReplacement,
@@ -10,7 +13,8 @@ import {
   makeBreakLegKey,
   type ActiveDeliveryReplacement,
 } from "@/lib/replaceDelivery";
-import { loadRouteCache } from "@/lib/routeCache";
+import { cachedEditInputs, cachedEditIssue } from "@/lib/cachedRouting";
+import { loadAllRouteCaches, loadRouteCache } from "@/lib/routeCache";
 import {
   buildEffectiveRouteWithSkip,
   type ActiveDeliverySkip,
@@ -41,6 +45,47 @@ async function expectCacheMiss(body: object) {
   expect(result.ok).toBe(false);
   expect(result.error).toMatch(/in this build/i);
   expect(result.skip ?? result.replacement ?? result.legRoute).toBeUndefined();
+}
+
+function verifySkipAndUndo(
+  presetId: PresetId,
+  skip: ActiveDeliverySkip,
+  placeId: string,
+  breakLeg: number
+) {
+  const cache = loadRouteCache(presetId);
+  const { slackMinutes, minStopMinutes } = ROUTE_PRESETS[presetId].defaults;
+  const base = {
+    baseStops: cache.stops,
+    baseLegs: cache.legs,
+    baseBaselineLegs: cache.baselineLegs,
+    baseCandidates: cache.candidates,
+  };
+  const original = () => buildEffectiveRouteWithReplacement({ ...base, replacement: null });
+  function selection(view: ReturnType<typeof original>, legFilter: number, delta = 0) {
+    const entry = view.candidates.find((c) => c.place.id === placeId)!;
+    return evaluateCandidate(entry, view.baselineLegs, view.legs, {
+      slackBudgetSec: computeEffectiveSlackSec(slackMinutes * 60, delta),
+      minStopSec: minStopMinutes * 60,
+      legFilter,
+    }).selectedLeg;
+  }
+
+  const before = selection(original(), breakLeg);
+  const changed = buildEffectiveRouteWithSkip({ ...base, skip });
+  const newLeg = skip.removedLegIndices.includes(breakLeg) ? skip.bridgedLegIndex : breakLeg;
+  const after = selection(changed, newLeg, skip.skipDeltaSec);
+  expect(skip.liveCallsMade).toBe(0);
+  expect(changed.baselineTotalDurationSec - cache.baselineTotalDurationSec)
+    .toBeCloseTo(skip.skipDeltaSec);
+  expect(after.legIndex).toBe(newLeg);
+  expect(after.timeLeftSec).toBeGreaterThan(before.timeLeftSec!);
+  expect(after.timeLeftSec! + after.addedDriveSec! + changed.baselineTotalDurationSec)
+    .toBeCloseTo(cache.baselineTotalDurationSec + slackMinutes * 60);
+
+  // Undo removes the active edit and restores the original leg, detour and slack.
+  expect(selection(original(), breakLeg)).toEqual(before);
+  return { before, after, changed };
 }
 
 describe("Cached routing API", () => {
@@ -162,15 +207,18 @@ describe("Cached routing API", () => {
 
   it("allows only the documented edits on each picker route without an affected break", async () => {
     const routes = [
-      { presetId: "campbell-10-now-or-later", skips: [6], park: 5 },
-      { presetId: "campbell-8-easy-choice", skips: [], park: 4 },
+      { presetId: "campbell-10-now-or-later", skips: [6, 9], park: 5 },
+      { presetId: "campbell-8-easy-choice", skips: [2], park: 4 },
       { presetId: twelveId, skips: [1, 3, 10], park: 7 },
     ] as const;
+    const presets = loadAllRouteCaches();
     for (const { presetId, skips, park } of routes) {
+      const inputs = cachedEditInputs(presets, presetId);
       const cache = loadRouteCache(presetId);
       for (let stopIndex = 1; stopIndex < cache.stops.length - 1; stopIndex++) {
         const skip = await post({ action: "skip_delivery", presetId, stopIndex });
         expect(skip.status).toBe(skips.some((index) => index === stopIndex) ? 200 : 422);
+        expect(cachedEditIssue(presets, inputs, stopIndex) === null).toBe(skip.ok);
         for (const landmark of UNCACHED_REPLACEMENT_LANDMARKS) {
           const replacement = await post({
             action: "replace_delivery",
@@ -180,9 +228,97 @@ describe("Cached routing API", () => {
           });
           const hit = stopIndex === park && landmark.id === demo.replaceLandmarkId;
           expect(replacement.status).toBe(hit ? 200 : 422);
+          const issue = cachedEditIssue(presets, inputs, stopIndex, landmark.coordinates);
+          expect(issue === null).toBe(replacement.ok);
         }
       }
     }
+  });
+
+  it("checks every affected break before enabling Skip or Replace", () => {
+    const presets = loadAllRouteCaches();
+    const presetId = "campbell-10-now-or-later";
+    const target = (name: string, legIndex: number) => ({
+      placeId: presets[presetId].candidates.find((c) => c.place.name === name)!.place.id,
+      legIndex,
+    });
+    const shell = target("Shell", 9);
+    const inputs = cachedEditInputs(presets, presetId, [shell]);
+    expect(cachedEditIssue(presets, inputs, 9)).toBeNull();
+    const withPreview = cachedEditInputs(presets, presetId, [shell, target("Safeway", 9)]);
+    expect(cachedEditIssue(presets, withPreview, 9)).toMatch(/detour/);
+    const park = UNCACHED_REPLACEMENT_LANDMARKS[0].coordinates;
+    expect(cachedEditIssue(presets, inputs, 5, park)).toBeNull();
+    const changed = cachedEditInputs(presets, presetId, [target("Shell", 6)]);
+    expect(cachedEditIssue(presets, changed, 5, park)).toMatch(/detour/);
+  });
+
+  it("uses the exact Del Mar → Shell → Monroe detour when skipping Stop 9", async () => {
+    const presetId = "campbell-10-now-or-later";
+    const cache = loadRouteCache(presetId);
+    const shell = cache.candidates.find((c) => c.place.name === "Shell")!;
+    const placeId = shell.place.id;
+    const request = { action: "skip_delivery", presetId, stopIndex: 9 };
+    const response = await post({ ...request, affectedBreaks: [{ placeId, legIndex: 9 }] });
+    expect(response.status).toBe(200);
+    const { skip }: { skip: ActiveDeliverySkip } = await response.json();
+    const { before, after, changed } = verifySkipAndUndo(presetId, skip, placeId, 9);
+    expect([before.status, after.status]).toEqual(["tight", "fits"]);
+    const from = cache.stops[8].coordinates;
+    const to = cache.stops[10].coordinates;
+    expect(edits.legs).toContainEqual(expect.objectContaining({
+      waypoints: [from, to],
+      durationSec: after.baselineLegSec,
+      geometry: skip.bridgedLegRoute.geometry,
+    }));
+    expect(edits.legs).toContainEqual(expect.objectContaining({
+      waypoints: [from, shell.place.coordinates, to],
+      durationSec: after.detourDurationSec,
+      geometry: after.geometry,
+    }));
+    expect(after.geometry).not.toEqual(before.geometry);
+    expect(after.addedDriveSec).toBeCloseTo(after.detourDurationSec! - after.baselineLegSec);
+
+    const check = {
+      action: "check_candidate_leg", presetId, placeId, legIndex: 9,
+      fromCoordinates: from, toCoordinates: to,
+    };
+    expect(await (await post(check)).json()).toMatchObject({
+      mode: "cached",
+      legRoute: { geometry: after.geometry, detourDurationSec: after.detourDurationSec },
+    });
+    await expectCacheMiss({ ...check, legIndex: 8 });
+    await expectCacheMiss({ ...check, fromCoordinates: to, toCoordinates: from });
+
+    // Safeway has a baseline Leg 9 detour, but none for this bridge.
+    const other = changed.candidates.find((c) => c.place.name === "Safeway")!;
+    expect(other.legRoutes[9]).toMatchObject({ status: "unavailable", geometry: null });
+    await expectCacheMiss({ ...check, placeId: other.place.id });
+    await expectCacheMiss({
+      ...request, affectedBreaks: [{ placeId: other.place.id, legIndex: 9 }],
+    });
+  });
+
+  it("keeps Safeway on Leg 6 while replacing the two legs at Stop 2 with Lynhaven → Payne", async () => {
+    const presetId = "campbell-8-easy-choice";
+    const cache = loadRouteCache(presetId);
+    const placeId = cache.candidates.find((c) => c.place.name === "Safeway")!.place.id;
+    const request = { action: "skip_delivery", presetId, stopIndex: 2 };
+    const response = await post({ ...request, affectedBreaks: [{ placeId, legIndex: 6 }] });
+    expect(response.status).toBe(200);
+    const { skip }: { skip: ActiveDeliverySkip } = await response.json();
+    const { before, after } = verifySkipAndUndo(presetId, skip, placeId, 6);
+    expect(edits.legs).toContainEqual(expect.objectContaining({
+      waypoints: [cache.stops[1].coordinates, cache.stops[3].coordinates],
+      durationSec: skip.bridgedLegRoute.durationSec,
+      geometry: skip.bridgedLegRoute.geometry,
+    }));
+    expect([before.status, after.status]).toEqual(["fits", "fits"]);
+    expect(skip.recalculatedBreakRoutes).toEqual({});
+    expect(after.geometry).toEqual(before.geometry);
+    expect(after.detourDurationSec).toBe(before.detourDurationSec);
+    expect(after.timeLeftSec).toBeCloseTo(before.timeLeftSec! - skip.skipDeltaSec);
+    await expectCacheMiss({ ...request, affectedBreaks: [{ placeId, legIndex: 2 }] });
   });
 
   it("reanchors an affected break only with the exact ordered detour, including on-demand checks", async () => {
@@ -194,6 +330,10 @@ describe("Cached routing API", () => {
     const request = { action: "skip_delivery", presetId: twelveId, stopIndex: 1 };
     const response = await post({ ...request, affectedBreaks: [{ placeId, legIndex: 2 }] });
     const { skip }: { skip: ActiveDeliverySkip } = await response.json();
+    const { before, after } = verifySkipAndUndo(twelveId, skip, placeId, 2);
+    expect([before.status, after.status]).toEqual(["tight", "tight"]);
+    expect(after.legIndex).toBe(1);
+    expect(after.geometry).toEqual(expected.geometry);
     expect(skip.bridgedLegRoute).toEqual(source.baselineLegs[0]);
     const detour = skip.recalculatedBreakRoutes[makeBreakLegKey(placeId, 1)];
     expect(detour).toMatchObject({

@@ -136,7 +136,7 @@ interface RouteMapProps {
     stopIndex: number,
     source?: StopActivationSource
   ) => void;
-  onConfirmSkipFromStopPopup?: (stopIndex: number) => void;
+  onConfirmSkipFromStopPopup?: (source: StopActivationSource) => void;
   onCancelSkipInStopPopup?: (source?: StopActivationSource) => void;
   onStartReplaceFromStopPopup?: (
     stopIndex: number,
@@ -927,7 +927,8 @@ export function RouteMap({
     });
     const selector = getPopupInitialFocusSelector(
       selectedStopMode,
-      eligibility
+      eligibility,
+      Boolean(skipConfirmState?.error)
     );
     lastHandledFocusSeqRef.current = stopPopupFocusRequestId;
     if (!selector) return;
@@ -940,6 +941,7 @@ export function RouteMap({
     stopPopupHost,
     selectedStopIndex,
     selectedStopMode,
+    skipConfirmState?.error,
     stopPopupFocusRequestId,
     stops,
     activeDispatchEdit,
@@ -1834,9 +1836,9 @@ export function RouteMap({
                           ? "stop6_apply_skip"
                           : undefined
                       }
-                      disabled={skipConfirmState.isLoading}
-                      onClick={() =>
-                        onConfirmSkipFromStopPopup?.(selectedStopIndex)
+                      disabled={skipConfirmState.isLoading || Boolean(skipConfirmState.error)}
+                      onClick={(e) =>
+                        onConfirmSkipFromStopPopup?.(e.detail === 0 ? "keyboard" : "pointer")
                       }
                       className={`inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-amber-600/40 bg-amber-500 px-2.5 py-1.5 text-xs font-semibold text-slate-950 shadow-xs whitespace-nowrap hover:bg-amber-400 disabled:opacity-60 transition-colors ${
                         guidedDemo?.targetControl === "stop6_apply_skip"
@@ -1858,9 +1860,7 @@ export function RouteMap({
                             className="h-3.5 w-3.5 shrink-0 text-slate-900"
                             aria-hidden="true"
                           />
-                          {skipConfirmState.error
-                            ? "Retry Skip"
-                            : "Apply Skip"}
+                          Apply Skip
                         </>
                       )}
                     </button>

@@ -263,6 +263,10 @@ describe("Unified delivery stop selection & eligibility", () => {
       '[data-testid="stop-popup-apply-skip"]'
     );
 
+    expect(getPopupInitialFocusSelector("skip", lynhavenElig, true)).toBe(
+      '[data-testid="stop-popup-cancel-skip"]'
+    );
+
     // Ineligible stops (Start & Final) return null so focus stays on the row
     const startElig = getStopActionEligibility({
       stops: cache4.stops,
@@ -314,7 +318,7 @@ describe("Unified delivery stop selection & eligibility", () => {
       "revert_button"
     );
     expect(resolveReplacePanelFocusTarget("apply_error", "keyboard")).toBe(
-      "retry_button"
+      "cancel_button"
     );
 
     // Mouse / pointer interactions must return null so pointer behavior is untouched

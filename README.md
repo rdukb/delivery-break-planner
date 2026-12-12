@@ -9,9 +9,9 @@ Choose **Guided Demo** for a three-step walkthrough, or select a route to start 
 | Tile | Estimated drive | Extra time budget | Minimum break | What to try |
 | --- | ---: | ---: | ---: | --- |
 | **Guided Demo** | 39 min | 12 min | 10 min | Follow the Safeway walkthrough on the public landmark loop. |
-| **10-stop route** | 40 min | 12 min | 8 min | Filter by **Quick Food** to compare Lori's Diner on Leg 1 with Manresa Bread on Leg 7. |
-| **8-stop route** | 25 min | 15 min | 8 min | Filter by **Coffee** to compare Starbucks on Leg 8 with Capital One Café on Leg 1. |
-| **12-stop route** | 32 min | 11 min | 10 min | Start with **All** and see how much extra time it takes for a break to fit. |
+| **10-stop route** | 40 min | 12 min | 8 min | Add Shell on Leg 9, skip Stop 9, then **Undo**. |
+| **8-stop route** | 25 min | 15 min | 8 min | Add Safeway on Leg 6, skip Stop 2, then **Undo**. |
+| **12-stop route** | 32 min | 11 min | 10 min | Add Bloom Bagels on Leg 2, skip Stop 1, then **Undo**. |
 
 Use **Back to routes** to return to the picker. Choosing a tile starts a fresh plan with the settings above. With a keyboard, use **Tab** to move between tiles and **Enter** or **Space** to open one.
 
@@ -40,15 +40,15 @@ Choose **Back to routes** to return to the **Guided Demo** tile or **Replay Demo
 
 ### Available delivery changes
 
-These edits have cached road routes. An added or previewed break on an affected leg also needs a cached detour through that exact place.
+These edits have cached road routes. An added or previewed break on a changed leg also needs a cached detour through that place.
 
 | Planner route | Stops you can skip | Stop you can replace with Campbell Park |
 | --- | --- | --- |
-| 10-stop | 6 | 5 |
-| 8-stop | None | 4 |
+| 10-stop | 6 or 9 | 5 |
+| 8-stop | 2 | 4 |
 | 12-stop | 1, 3 or 10 | 7 |
 
-If a required route is missing, the planner explains that it cannot recalculate the edit in this build. Your route, break and settings stay unchanged.
+If any route is missing, the planner explains why **Apply** is disabled. Choose **Cancel** or change the selection. Your route, break and settings stay unchanged.
 
 ### Limits and caveats
 

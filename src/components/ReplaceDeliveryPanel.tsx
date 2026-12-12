@@ -6,7 +6,6 @@ import {
   ArrowRightLeft,
   Loader2,
   MapPin,
-  RefreshCw,
   X,
 } from "lucide-react";
 import type { FixedStop, LegIndex } from "@/types/planner";
@@ -32,7 +31,6 @@ interface ReplaceDeliveryPanelProps {
   demoHighlightLandmarkId?: string | null;
   demoHighlightApply?: boolean;
   onApply: (source?: StopActivationSource) => void;
-  onRetry: (source?: StopActivationSource) => void;
   onClose: (source?: StopActivationSource) => void;
 }
 
@@ -52,12 +50,11 @@ export function ReplaceDeliveryPanel({
   demoHighlightLandmarkId = null,
   demoHighlightApply = false,
   onApply,
-  onRetry,
   onClose,
 }: ReplaceDeliveryPanelProps) {
   const landmarkFieldsetRef = useRef<HTMLFieldSetElement | null>(null);
   const demoLandmarkLabelRef = useRef<HTMLLabelElement | null>(null);
-  const retryButtonRef = useRef<HTMLButtonElement | null>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const lastHandledFocusIdRef = useRef<number>(0);
   const lastHandledErrorFocusIdRef = useRef<number>(0);
 
@@ -91,7 +88,17 @@ export function ReplaceDeliveryPanel({
     }
   }, [focusRequestId]);
 
-  // If keyboard Apply fails, focus Retry inside the error alert rather than dropping to body
+  // The notice shrinks the scrollable area after the browser has already
+  // focused the selected radio. Keep the focused choice above the footer.
+  useEffect(() => {
+    if (!error) return;
+    landmarkFieldsetRef.current
+      ?.querySelector("input:focus")
+      ?.closest("label")
+      ?.scrollIntoView({ block: "nearest" });
+  }, [error, selectedLandmarkId]);
+
+  // If keyboard Apply fails, focus Cancel so the selection can be closed
   useEffect(() => {
     if (
       !error ||
@@ -101,7 +108,7 @@ export function ReplaceDeliveryPanel({
       return;
     }
     lastHandledErrorFocusIdRef.current = errorFocusRequestId;
-    retryButtonRef.current?.focus();
+    cancelButtonRef.current?.focus();
   }, [error, errorFocusRequestId]);
   const interiorStops = getInteriorDeliveryStops(stops);
   const prevStop = stops[selectedStopIndex - 1];
@@ -293,31 +300,6 @@ export function ReplaceDeliveryPanel({
               />
               <span>{error}</span>
             </div>
-            <div className="flex items-center gap-2 pl-5">
-              <button
-                ref={retryButtonRef}
-                type="button"
-                data-testid="replace-retry-button"
-                onClick={(e) =>
-                  onRetry(e.detail === 0 ? "keyboard" : "pointer")
-                }
-                disabled={isLoading}
-                className="inline-flex items-center gap-1 rounded bg-rose-700 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-800 disabled:opacity-40"
-              >
-                <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                Retry
-              </button>
-              <button
-                type="button"
-                onClick={(e) =>
-                  onClose(e.detail === 0 ? "keyboard" : "pointer")
-                }
-                disabled={isLoading}
-                className="rounded border border-rose-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-900 hover:bg-rose-100"
-              >
-                Close
-              </button>
-            </div>
           </div>
         )}
 
@@ -327,7 +309,7 @@ export function ReplaceDeliveryPanel({
             data-testid="replace-apply-button"
             data-demo-next={demoHighlightApply ? "replace_apply" : undefined}
             onClick={(e) => onApply(e.detail === 0 ? "keyboard" : "pointer")}
-            disabled={isLoading}
+            disabled={isLoading || Boolean(error)}
             className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border border-indigo-600 bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700 hover:border-indigo-700 disabled:opacity-60 transition-colors ${
               demoHighlightApply ? "demo-next-ring" : ""
             }`}
@@ -349,6 +331,7 @@ export function ReplaceDeliveryPanel({
           </button>
           <button
             type="button"
+            ref={cancelButtonRef}
             data-testid="replace-cancel-button"
             onClick={(e) => onClose(e.detail === 0 ? "keyboard" : "pointer")}
             disabled={isLoading}

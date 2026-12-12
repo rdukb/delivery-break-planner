@@ -28,18 +28,17 @@ function lookup(
   const from = points[0];
   const to = points[points.length - 1];
 
-  if (points.length === 2) {
-    const leg = edits.legs.find(({ waypoints }) =>
-      samePoint(waypoints[0], from) && samePoint(waypoints[1], to)
-    );
-    if (leg && leg.geometry.type === "LineString" && leg.geometry.coordinates.length >= 2) {
-      return {
-        ok: true,
-        durationSec: leg.durationSec,
-        distanceMeters: leg.distanceMeters,
-        geometry: { type: "LineString", coordinates: leg.geometry.coordinates as LngLat[] },
-      };
-    }
+  const leg = edits.legs.find(({ waypoints }) =>
+    waypoints.length === points.length &&
+    waypoints.every((point, index) => samePoint(point, points[index]))
+  );
+  if (leg && leg.geometry.type === "LineString" && leg.geometry.coordinates.length >= 2) {
+    return {
+      ok: true,
+      durationSec: leg.durationSec,
+      distanceMeters: leg.distanceMeters,
+      geometry: { type: "LineString", coordinates: leg.geometry.coordinates as LngLat[] },
+    };
   }
 
   for (const cache of Object.values(presets)) {
@@ -92,6 +91,41 @@ export function cachedEditInputs(
   }
   const routeFetcher: RouteFetcher = async (points) => lookup(presets, points);
   return { stops, baselineLegs, affectedBreaks, routeFetcher, routeSource: "cached" as const };
+}
+
+// Use the same ordered road and detour lookups as Apply, while the user
+// can still cancel the edit or select another replacement.
+export function cachedEditIssue(
+  presets: Presets,
+  inputs: ReturnType<typeof cachedEditInputs>,
+  stopIndex: number,
+  replacement?: LngLat
+): string | null {
+  const unavailable = "This edit isn’t available for this sample.";
+  const prev = inputs?.stops[stopIndex - 1];
+  const next = inputs?.stops[stopIndex + 1];
+  if (!inputs || !prev || !next) return unavailable;
+
+  const from = prev.coordinates;
+  const to = next.coordinates;
+  if (replacement) {
+    if (!lookup(presets, [from, replacement]).ok ||
+        !lookup(presets, [replacement, to]).ok) {
+      return `${unavailable} A replacement leg is missing from the cache.`;
+    }
+  } else if (!lookup(presets, [from, to]).ok) {
+    return `${unavailable} The route from Stop ${prev.code} to Stop ${next.code} isn’t cached.`;
+  }
+
+  for (const brk of inputs.affectedBreaks) {
+    if (brk.legIndex !== stopIndex && brk.legIndex !== stopIndex + 1) continue;
+    const start = replacement && brk.legIndex === stopIndex + 1 ? replacement : from;
+    const end = replacement && brk.legIndex === stopIndex ? replacement : to;
+    if (!lookup(presets, [start, brk.coordinates, end]).ok) {
+      return `${unavailable} The break detour on the new route isn’t cached.`;
+    }
+  }
+  return null;
 }
 
 export function cachedCandidateLeg(

@@ -19,7 +19,7 @@ Built with **Next.js 15 (App Router, TypeScript)**, **Tailwind CSS v4**, **MapLi
 | [`src/components/BreakPlannerWorkspace.tsx`](../src/components/BreakPlannerWorkspace.tsx) | Starts a fresh plan for each selection or replay and manages break previews, added breaks and delivery changes. |
 | [`src/components/HeaderBar.tsx`](../src/components/HeaderBar.tsx) | **Back to routes**, **Extra time budget**, **Minimum break**, active break, routing information and **Help**. |
 | [`src/components/ItineraryStrip.tsx`](../src/components/ItineraryStrip.tsx) | Compact/Expanded fixed-order itinerary, one-line finish-target slack summary bar, and **Replace** / **Skip** triggers. |
-| [`src/components/ReplaceDeliveryPanel.tsx`](../src/components/ReplaceDeliveryPanel.tsx) | Replacement selection, map preview and inline errors for unavailable edits. |
+| [`src/components/ReplaceDeliveryPanel.tsx`](../src/components/ReplaceDeliveryPanel.tsx) | Replacement selection, map preview and availability checks before applying changes. |
 | [`src/components/RouteMap.tsx`](../src/components/RouteMap.tsx) | Stop actions, skip confirmation and tour controls. MapLibre GL JS loads OpenFreeMap Liberty tiles with a CARTO Positron fallback. |
 | [`src/lib/evaluator.ts`](../src/lib/evaluator.ts) & [`src/lib/timeFormatting.ts`](../src/lib/timeFormatting.ts) | Cross-leg break insertion math, delivery-order-invariant timeline builder, and boundary-safe exact `min/sec` formatting. |
 | [`src/lib/routeImport.ts`](../src/lib/routeImport.ts) | Strict offline JSON validation (`schemaVersion`, `format`, `region`, Campbell / West SJ bounds, and canonical stop-order fingerprint matching). |
@@ -30,7 +30,7 @@ Built with **Next.js 15 (App Router, TypeScript)**, **Tailwind CSS v4**, **MapLi
 ### Core Design Invariants
 
 - **Fixed delivery order:** Previewing, adding, removing, replacing, or skipping a stop never reorders remaining delivery stops; skipped stops retain original numbering on remaining stops.
-- **No straight-line drive fallback:** Straight-line distance is only used during offline cache generation to shortlist corridor candidates. If any required leg or detour is missing, the edit fails before changing the route, break or settings. No public routing service is contacted.
+- **No straight-line drive fallback:** Straight-line distance is only used during offline cache generation to shortlist corridor candidates. The planner checks all required road legs and break detours before enabling **Apply**. Missing routes leave the itinerary, break and settings unchanged. No public routing service is contacted.
 - **Exact second-level fit boundary:** Classification (`Fits budget`, `Tight`, `Over Budget`) runs on exact seconds (`time_left_sec` vs `min_stop_sec`), and formatting switches to exact minutes and seconds near cutoffs so displayed badges never contradict warnings.
 
 ---
@@ -63,8 +63,17 @@ npm start
 Open the local app at [localhost:3000](http://localhost:3000). In the browser’s Network panel, confirm that these flows call neither `/api/route` nor an external routing service. The planner calculates edits locally. The basemap can still fetch online tiles. The `cachedRouting.test.ts` suite separately checks that the API handlers make zero upstream requests.
 
 1. Choose **Guided Demo**. Follow the [walkthrough](../README.md#guided-demo-walkthrough) through **Revert**. The same Safeway break should go from **Tight** to **Fits budget** after Skip, return to **Tight** on Undo, lose more time after Replace and recover its original 9 min 37 sec on Revert. Choose **Replay Demo**, then **Back to routes**.
-2. Choose **12-stop route**, filter to Leg 2 and add **Bloom Bagels**. Skip Stop 1. The cached detour should keep the break on the new leg from Start to Stop 2. Choose **Undo** and confirm the break returns to Leg 2.
-3. With that break still added, try to skip Stop 2. Confirm the unavailable edit leaves the itinerary, break and both time settings unchanged.
+2. Open each planner tile below at its default time settings. Filter by the indicated leg, search for the place and choose **Add Break**. Select the stop on the map or in **Fixed Itinerary**, choose **Skip Stop**, then **Apply Skip**. Check the break and new leg, choose **Undo** and verify that the original route and break return. Use **Back to routes** between examples.
+
+   | Tile | Add Break | Skip | Check before Undo |
+   | --- | --- | --- | --- |
+   | **10-stop route** | Shell on Leg 9 | Stop 9 | The break stays at Shell on the new leg from Stop 8 to Stop 10. |
+   | **8-stop route** | Safeway on Leg 6 | Stop 2 | The route goes from Stop 1 to Stop 3. Safeway stays on the unchanged Leg 6. |
+   | **12-stop route** | Bloom Bagels on Leg 2 | Stop 1 | The break moves to the new leg from Start to Stop 2. Undo restores it to Leg 2. |
+
+3. On the **12-stop route** after Undo, keep Bloom Bagels and choose **Skip Stop 2**. Confirm the planner explains the missing route, disables **Apply Skip** and offers **Cancel**. Cancel and confirm the itinerary, break and time settings are unchanged.
+4. Reopen the **12-stop route** from the picker, add **BP** on Leg 1 and choose **Skip Stop 1**. The direct leg exists, but the detour through BP is missing. Confirm **Apply Skip** stays disabled and **Cancel** leaves BP on the original leg.
+5. On the **8-stop route** with no break, select Stop 4 and choose **Replace Stop 4**. Select **San Jose City College**. Confirm **Apply Replacement** is disabled. Switch to **Campbell Park** and confirm it becomes available. Choose **Cancel** and verify that the plan stays unchanged.
 
 ### Test Suites (`src/lib/*.test.ts`)
 
@@ -106,7 +115,12 @@ The planner loads the committed road routes in `data/`. The sample JSON links be
 | 10-Stop Now or Later | [`public/examples/campbell-10-stop-now-or-later.json`](../public/examples/campbell-10-stop-now-or-later.json) | [`data/route_cache_campbell_10_tradeoff.json`](../data/route_cache_campbell_10_tradeoff.json) |
 | 12-Stop No Good Fit | [`public/examples/campbell-12-stop-no-good-fit.json`](../public/examples/campbell-12-stop-no-good-fit.json) | [`data/route_cache_campbell_12_nofit.json`](../data/route_cache_campbell_12_nofit.json) |
 
-[`data/route_cache_campbell_edits.json`](../data/route_cache_campbell_edits.json) adds only three directed routes for the demo. Skip uses Rosemary Elementary School → Campbell Library. Replace uses George C. Payne Elementary School → Campbell Park and Campbell Park → Campbell Community Center. Safeway stays on Leg 9, so its original cached detour still applies.
+[`data/route_cache_campbell_edits.json`](../data/route_cache_campbell_edits.json) supplements the five baseline caches with six directed routes.
+
+- **Guided Demo** uses Rosemary Elementary School → Campbell Library for Skip and both legs of George C. Payne Elementary School → Campbell Park → Campbell Community Center for Replace. The original Safeway detour on Leg 9 still applies.
+- **10-stop route** uses Del Mar High School → Monroe Middle School and a separate detour between those stops via Shell.
+- **8-stop route** uses Lynhaven Elementary School → George C. Payne Elementary School.
+- **12-stop route** reuses the leg from Start to Boynton High School and its Bloom Bagels detour from the 10-stop planner cache.
 
 Edits can reuse a baseline leg or break detour from any of the five route caches when every waypoint coordinate matches in order. Stop numbers alone are insufficient. See [available delivery changes](../README.md#available-delivery-changes) for the planner routes. Both routing and evaluation APIs reject `mode=live`.
 

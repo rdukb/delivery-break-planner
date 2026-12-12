@@ -33,6 +33,8 @@ This keeps the driver honest about finishing on time instead of masking schedule
 
 Routebreak uses precomputed OSRM driving times and road geometry. A skip needs the direct route from the previous stop to the next. A replacement needs both legs through the new stop. If an added or previewed break lies on an affected leg, the planner also needs the route through that break in the correct direction. An old detour through different endpoints cannot be reused.
 
-The planner applies the edit only when all required routes are present. Otherwise it keeps the entire plan unchanged and explains the limitation. It never requests a public route or substitutes a straight-line estimate. The basemap still uses online tiles, and the cached estimates exclude traffic and incidents. Restroom access, hours, parking and queue lengths remain unverified.
+The planner checks the selected edit before enabling **Apply**. If a route is missing, it explains the limitation and leaves the plan unchanged. The driver can cancel or choose a different edit. Routebreak never requests a public route or substitutes a straight-line estimate. The basemap still uses online tiles, and the cached estimates exclude traffic and incidents. Restroom access, hours, parking and queue lengths remain unverified.
+
+On the 10-stop planner route, skipping Stop 9 with a Shell break on Leg 9 requires both the direct route from Stop 8 to Stop 10 and the detour between those stops via Shell. The difference between their cached driving times gives the new detour cost.
 
 In the Guided Demo, Skip affects Legs 6 and 7 and Replace affects Legs 5 and 6. The Safeway detour on Leg 9 stays the same. The change in driving time adjusts the available break time through the finish-target calculation above.

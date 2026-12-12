@@ -4,7 +4,6 @@ import React from "react";
 import {
   AlertTriangle,
   Loader2,
-  RefreshCw,
   SkipForward,
   X,
 } from "lucide-react";
@@ -21,7 +20,6 @@ interface SkipDeliveryPanelProps {
   isLoading: boolean;
   error: string | null;
   onApply: () => void;
-  onRetry: () => void;
   onClose: () => void;
 }
 
@@ -35,7 +33,6 @@ export function SkipDeliveryPanel({
   isLoading,
   error,
   onApply,
-  onRetry,
   onClose,
 }: SkipDeliveryPanelProps) {
   const interiorStops = getInteriorDeliveryStops(stops);
@@ -146,25 +143,6 @@ export function SkipDeliveryPanel({
             />
             <span>{error}</span>
           </div>
-          <div className="flex items-center gap-2 pl-5">
-            <button
-              type="button"
-              onClick={onRetry}
-              disabled={isLoading}
-              className="inline-flex items-center gap-1 rounded bg-rose-700 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-rose-800 disabled:opacity-40"
-            >
-              <RefreshCw className="h-3 w-3" aria-hidden="true" />
-              Retry
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={isLoading}
-              className="rounded border border-rose-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-rose-900 hover:bg-rose-100"
-            >
-              Cancel
-            </button>
-          </div>
         </div>
       )}
 
@@ -173,7 +151,7 @@ export function SkipDeliveryPanel({
         <button
           type="button"
           onClick={onApply}
-          disabled={isLoading}
+          disabled={isLoading || Boolean(error)}
           className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
         >
           {isLoading ? (

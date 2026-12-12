@@ -17,6 +17,7 @@ import {
   CACHE_MISS,
   cachedCandidateLeg,
   cachedEditInputs,
+  cachedEditIssue,
 } from "@/lib/cachedRouting";
 import { evaluateAllCandidates } from "@/lib/evaluator";
 import { formatBreakTimeLeftValue } from "@/lib/timeFormatting";
@@ -153,7 +154,7 @@ function PlannerSession({
   const [needFilter, setNeedFilter] = useState<BreakNeed>(
     ROUTE_LOAD_FILTER_RESET.needFilter
   );
-  const [legFilter, setLegFilter] = useState<LegFilter>(
+  const [selectedLegFilter, setLegFilter] = useState<LegFilter>(
     ROUTE_LOAD_FILTER_RESET.legFilter
   );
   const [searchQuery, setSearchQuery] = useState<string>(
@@ -339,6 +340,14 @@ function PlannerSession({
     });
     return () => cancelAnimationFrame(raf);
   }, [isSampleActive, activeCache, activePresetId]);
+
+  // Show the bridge while the selected leg is removed. Undo restores the
+  // user's original filter unless they explicitly picked a different leg.
+  const legFilter =
+    activeDispatchEdit?.kind === "skip" &&
+    selectedLegFilter === activeDispatchEdit.removedLegIndices[1]
+      ? activeDispatchEdit.bridgedLegIndex
+      : selectedLegFilter;
 
   // Re-evaluate all candidates against effectiveSlackSec and effectiveRoute (0 OSRM calls on unchanged legs)
   const allEvaluatedUnfiltered = useMemo(
@@ -547,7 +556,7 @@ function PlannerSession({
     });
   }, []);
 
-  // Move focus directly to the Revert button after a keyboard-driven Replace succeeds
+  // Keep Undo or Revert reachable after applying an edit with the keyboard.
   useEffect(() => {
     if (
       !activeDispatchEdit ||
@@ -602,9 +611,38 @@ function PlannerSession({
     [isApplyingDispatchEdit, replaceStopIndex, focusOriginStopControl]
   );
 
+  // Each edit supersedes the previous one, so resolve any re-anchored
+  // breaks against the original stops for both availability and Apply.
+  const baselineAddedTarget =
+    activeDispatchEdit?.kind === "skip" &&
+    preEditAddedTarget?.placeId === addedTarget?.placeId
+      ? preEditAddedTarget
+      : addedTarget;
+  const baselinePreviewTarget =
+    activeDispatchEdit?.kind === "skip" &&
+    preEditPreviewTarget?.placeId === previewTarget?.placeId
+      ? preEditPreviewTarget
+      : previewTarget;
+  const editStopIndex = proposedSkip?.skippedStopIndex ?? proposedReplacement?.targetStopIndex;
+  const editBreaks = [];
+  if (baselineAddedTarget) editBreaks.push(baselineAddedTarget);
+  if (baselinePreviewTarget && previewBreak) {
+    editBreaks.push({
+      placeId: baselinePreviewTarget.placeId,
+      legIndex: baselinePreviewTarget.overrideLegIndex ?? previewBreak.legIndex,
+    });
+  }
+  const editInputs = editStopIndex === undefined
+    ? null
+    : cachedEditInputs(presets, activePresetId, editBreaks);
+  const editIssue = editStopIndex === undefined
+    ? null
+    : cachedEditIssue(presets, editInputs, editStopIndex, proposedReplacement?.landmark.coordinates);
+
   const handleApplyReplacement = async (
     source: StopActivationSource = "pointer"
   ) => {
+    if (!proposedReplacement || !editInputs || editIssue || isApplyingDispatchEdit) return;
     const effectiveSource: StopActivationSource =
       source === "keyboard" || replaceOriginRef.current?.source === "keyboard"
         ? "keyboard"
@@ -614,58 +652,21 @@ function PlannerSession({
     setCandidateCheckError(null);
 
     const currentBreakSecBefore = addedBreak?.timeLeftSec ?? null;
-    // Resolve break against baseline leg when switching from an existing skip that re-anchored it
-    const baselineAddedTarget =
-      activeDispatchEdit?.kind === "skip" &&
-      preEditAddedTarget &&
-      addedTarget &&
-      addedTarget.placeId === preEditAddedTarget.placeId
-        ? preEditAddedTarget
-        : addedTarget;
-
-    const affectedBreaks: Array<{ placeId: string; legIndex: number }> = [];
-    const legK = replaceStopIndex;
-    const legKPlus1 = replaceStopIndex + 1;
-    if (
-      baselineAddedTarget &&
-      (baselineAddedTarget.legIndex === legK ||
-        baselineAddedTarget.legIndex === legKPlus1)
-    ) {
-      affectedBreaks.push({
-        placeId: baselineAddedTarget.placeId,
-        legIndex: baselineAddedTarget.legIndex,
-      });
-    }
-    if (
-      previewBreak &&
-      (previewBreak.legIndex === legK || previewBreak.legIndex === legKPlus1)
-    ) {
-      affectedBreaks.push({
-        placeId: previewBreak.placeId,
-        legIndex: previewBreak.legIndex,
-      });
-    }
 
     try {
-      const inputs = cachedEditInputs(presets, activePresetId, affectedBreaks);
-      const replacementLandmark = UNCACHED_REPLACEMENT_LANDMARKS.find(
-        (landmark) => landmark.id === selectedLandmarkId
-      );
-      const data = inputs && replacementLandmark
-        ? await executeReplaceDelivery({
-            ...inputs,
-            stopIndex: replaceStopIndex,
-            replacementLandmark,
-          })
-        : null;
+      const data = await executeReplaceDelivery({
+        ...editInputs,
+        stopIndex: proposedReplacement.targetStopIndex,
+        replacementLandmark: proposedReplacement.landmark,
+      });
 
-      if (!data?.ok) {
+      if (!data.ok) {
         const message = CACHE_MISS;
         setDispatchEditError(message);
         setAnnouncement(message);
         if (
           resolveReplacePanelFocusTarget("apply_error", effectiveSource) ===
-          "retry_button"
+          "cancel_button"
         ) {
           setReplaceErrorFocusRequestId((n) => n + 1);
         }
@@ -674,6 +675,9 @@ function PlannerSession({
 
       if (baselineAddedTarget && baselineAddedTarget !== addedTarget) {
         setAddedTarget(baselineAddedTarget);
+      }
+      if (baselinePreviewTarget !== previewTarget) {
+        setPreviewTarget(baselinePreviewTarget);
       }
       setActiveDispatchEdit({ kind: "replace", ...data.replacement });
       setPreEditBreakTimeLeftSec(currentBreakSecBefore);
@@ -701,7 +705,7 @@ function PlannerSession({
       setAnnouncement(message);
       if (
         resolveReplacePanelFocusTarget("apply_error", effectiveSource) ===
-        "retry_button"
+        "cancel_button"
       ) {
         setReplaceErrorFocusRequestId((n) => n + 1);
       }
@@ -710,62 +714,18 @@ function PlannerSession({
     }
   };
 
-  const handleApplySkip = async (stopIndexOverride?: number) => {
-    const targetStopIndex =
-      typeof stopIndexOverride === "number" ? stopIndexOverride : skipStopIndex;
+  const handleApplySkip = async (source: StopActivationSource) => {
+    if (!proposedSkip || !editInputs || editIssue || isApplyingDispatchEdit) return;
+    const targetStopIndex = proposedSkip.skippedStopIndex;
     setIsApplyingDispatchEdit(true);
     setDispatchEditError(null);
     setCandidateCheckError(null);
 
     const currentBreakSecBefore = addedBreak?.timeLeftSec ?? null;
-    // Resolve breaks against baseline leg when switching from an existing skip that re-anchored them
-    const baselineAddedTarget =
-      activeDispatchEdit?.kind === "skip" &&
-      preEditAddedTarget &&
-      addedTarget &&
-      addedTarget.placeId === preEditAddedTarget.placeId
-        ? preEditAddedTarget
-        : addedTarget;
-    const baselinePreviewTarget =
-      activeDispatchEdit?.kind === "skip" &&
-      preEditPreviewTarget &&
-      previewTarget &&
-      previewTarget.placeId === preEditPreviewTarget.placeId
-        ? preEditPreviewTarget
-        : previewTarget;
-
-    const affectedBreaks: Array<{ placeId: string; legIndex: number }> = [];
-    const legK = targetStopIndex;
     const legKPlus1 = targetStopIndex + 1;
-    if (
-      baselineAddedTarget &&
-      (baselineAddedTarget.legIndex === legK ||
-        baselineAddedTarget.legIndex === legKPlus1)
-    ) {
-      affectedBreaks.push({
-        placeId: baselineAddedTarget.placeId,
-        legIndex: baselineAddedTarget.legIndex,
-      });
-    }
-    const previewLegForCheck =
-      baselinePreviewTarget?.overrideLegIndex ?? previewBreak?.legIndex ?? null;
-    if (
-      previewBreak &&
-      previewLegForCheck !== null &&
-      (previewLegForCheck === legK || previewLegForCheck === legKPlus1)
-    ) {
-      affectedBreaks.push({
-        placeId: previewBreak.placeId,
-        legIndex: previewLegForCheck,
-      });
-    }
-
     try {
-      const inputs = cachedEditInputs(presets, activePresetId, affectedBreaks);
-      const data = inputs
-        ? await executeSkipDelivery({ ...inputs, stopIndex: targetStopIndex })
-        : null;
-      if (!data?.ok) {
+      const data = await executeSkipDelivery({ ...editInputs, stopIndex: targetStopIndex });
+      if (!data.ok) {
         setDispatchEditError(CACHE_MISS);
         setAnnouncement(CACHE_MISS);
         return;
@@ -798,11 +758,11 @@ function PlannerSession({
           setPreviewTarget(baselinePreviewTarget);
         }
       }
-      if (legFilter === legKPlus1) {
-        setLegFilter(skipResult.bridgedLegIndex);
-      }
 
       setActiveDispatchEdit(skipResult);
+      if (source === "keyboard") {
+        setRevertFocusRequestId((n) => n + 1);
+      }
       setActiveDispatchPanel("none");
       setStopSelection(closeSelectedStop());
       setIsBreakdownExpanded(getDefaultBreakdownExpanded());
@@ -1088,7 +1048,7 @@ function PlannerSession({
       activeBreakLegIndex: addedBreak?.legIndex ?? null,
       currentEditSummary: formatCurrentEditSummary(activeDispatchEdit),
       isLoading: isApplyingDispatchEdit,
-      error: dispatchEditError,
+      error: editIssue ?? dispatchEditError,
     };
   }, [
     stopSelection,
@@ -1097,6 +1057,7 @@ function PlannerSession({
     previewBreak,
     activeDispatchEdit,
     isApplyingDispatchEdit,
+    editIssue,
     dispatchEditError,
   ]);
 
@@ -1224,7 +1185,7 @@ function PlannerSession({
               activeBreakName={addedBreak?.placeName ?? null}
               currentEditSummary={formatCurrentEditSummary(activeDispatchEdit)}
               isLoading={isApplyingDispatchEdit}
-              error={dispatchEditError}
+              error={editIssue ?? dispatchEditError}
               focusRequestId={replacePanelFocusRequestId}
               errorFocusRequestId={replaceErrorFocusRequestId}
               demoHighlightLandmarkId={
@@ -1236,7 +1197,6 @@ function PlannerSession({
                 guidedDemo?.targetControl === "replace_apply"
               }
               onApply={handleApplyReplacement}
-              onRetry={handleApplyReplacement}
               onClose={handleCloseReplacePanel}
             />
           )}

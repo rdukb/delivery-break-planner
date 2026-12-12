@@ -111,11 +111,14 @@ export function cancelSkipInStopPopup(
  */
 export function getPopupInitialFocusSelector(
   mode: StopActionMode,
-  eligibility: SelectedStopEligibility | null
+  eligibility: SelectedStopEligibility | null,
+  skipUnavailable = false
 ): string | null {
   if (!eligibility) return null;
   if (mode === "skip" && eligibility.canSkip) {
-    return '[data-testid="stop-popup-apply-skip"]';
+    return skipUnavailable
+      ? '[data-testid="stop-popup-cancel-skip"]'
+      : '[data-testid="stop-popup-apply-skip"]';
   }
   if (eligibility.canSkip) {
     return '[data-testid="stop-popup-skip"]';
@@ -142,7 +145,7 @@ export type ReplacePanelFocusTarget =
   | "landmark_radio"
   | "origin_stop"
   | "revert_button"
-  | "retry_button"
+  | "cancel_button"
   | null;
 
 /**
@@ -162,7 +165,7 @@ export function resolveReplacePanelFocusTarget(
     case "apply_success":
       return "revert_button";
     case "apply_error":
-      return "retry_button";
+      return "cancel_button";
   }
 }
 
