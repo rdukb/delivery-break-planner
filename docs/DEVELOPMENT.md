@@ -69,7 +69,7 @@ Open the local app at [localhost:3000](http://localhost:3000). In the browser’
    | --- | --- | --- | --- |
    | **10-stop route** | Shell on Leg 9 | Stop 9 | The break stays at Shell on the new leg from Stop 8 to Stop 10. |
    | **8-stop route** | Safeway on Leg 6 | Stop 2 | The route goes from Stop 1 to Stop 3. Safeway stays on the unchanged Leg 6. |
-   | **12-stop route** | Bloom Bagels on Leg 2 | Stop 1 | The break moves to the new leg from Start to Stop 2. Undo restores it to Leg 2. |
+   | **12-stop route** | In **Filter by delivery leg**, change **Best Leg (All 12)** to **Leg 2**. Search for **Bloom Bagels** and choose **Add Break**. | Stop 1 | The break moves to the new leg from Start to Stop 2. Undo restores it to Leg 2. |
 
 3. On the **12-stop route** after Undo, keep Bloom Bagels and choose **Skip Stop 2**. Confirm the planner explains the missing route, disables **Apply Skip** and offers **Cancel**. Cancel and confirm the itinerary, break and time settings are unchanged.
 4. Reopen the **12-stop route** from the picker, add **BP** on Leg 1 and choose **Skip Stop 1**. The direct leg exists, but the detour through BP is missing. Confirm **Apply Skip** stays disabled and **Cancel** leaves BP on the original leg.

@@ -11,7 +11,7 @@ Choose **Guided Demo** for a three-step walkthrough, or select a route to start 
 | **Guided Demo** | 39 min | 12 min | 10 min | Follow the Safeway walkthrough on the public landmark loop. |
 | **10-stop route** | 40 min | 12 min | 8 min | Add Shell on Leg 9, skip Stop 9, then **Undo**. |
 | **8-stop route** | 25 min | 15 min | 8 min | Add Safeway on Leg 6, skip Stop 2, then **Undo**. |
-| **12-stop route** | 32 min | 11 min | 10 min | Add Bloom Bagels on Leg 2, skip Stop 1, then **Undo**. |
+| **12-stop route** | 32 min | 11 min | 10 min | Change **Best Leg (All 12)** to **Leg 2** in the delivery leg filter. Search for **Bloom Bagels**, choose **Add Break**, skip Stop 1, then **Undo**. |
 
 Use **Back to routes** to return to the picker. Choosing a tile starts a fresh plan with the settings above. With a keyboard, use **Tab** to move between tiles and **Enter** or **Space** to open one.
 
