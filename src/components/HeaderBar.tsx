@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowLeft,
   CheckCircle2,
   ChevronDown,
   Clock,
@@ -18,7 +19,7 @@ import {
   X,
 } from "lucide-react";
 import type { BreakInsertionSelection, PresetId } from "@/types/planner";
-import { ROUTE_PRESETS } from "@/data/itinerary";
+import { ROUTE_AREA, ROUTE_PRESETS } from "@/data/itinerary";
 import { formatAddedDrive, getActiveBreakWarning } from "@/lib/evaluator";
 import { formatSignedMinutes } from "@/lib/replaceDelivery";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
@@ -40,6 +41,7 @@ interface HeaderBarProps {
   overtureRelease: string;
   activePresetId: PresetId;
   onSelectPreset: (presetId: PresetId) => void;
+  onOpenRoutePicker: () => void;
   onTrySample: () => void;
   onImportRouteFile: (file: File) => void;
   importStatus: ImportedRouteBannerState | null;
@@ -60,6 +62,7 @@ export function HeaderBar({
   overtureRelease,
   activePresetId,
   onSelectPreset,
+  onOpenRoutePicker,
   onTrySample,
   onImportRouteFile,
   importStatus,
@@ -159,6 +162,15 @@ export function HeaderBar({
       {/* Row 1: Simplified Brand Headline, Prominent Demo CTA & Budget Controls */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
+          <button
+            type="button"
+            autoFocus
+            onClick={onOpenRoutePicker}
+            className="inline-flex items-center gap-1 rounded-md border border-slate-300 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            <ArrowLeft className="size-3.5" aria-hidden="true" />
+            Back to routes
+          </button>
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-xs">
               <Coffee className="h-4 w-4" aria-hidden="true" />
@@ -387,7 +399,7 @@ export function HeaderBar({
             <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
-            <span className="text-slate-600">Campbell / West San Jose</span>
+            <span className="text-slate-600">{ROUTE_AREA}</span>
           </p>
 
           {importStatus && (

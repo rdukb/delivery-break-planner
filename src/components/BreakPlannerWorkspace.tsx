@@ -12,6 +12,8 @@ import type {
   PresetId,
   RouteCachePayload,
 } from "@/types/planner";
+import { ROUTE_PRESETS } from "@/data/itinerary";
+import { RoutePicker, type StarterChoice } from "@/components/RoutePicker";
 import { evaluateAllCandidates } from "@/lib/evaluator";
 import { formatBreakTimeLeftValue } from "@/lib/timeFormatting";
 import { NEED_SHORT_LABELS } from "@/lib/categories";
@@ -104,6 +106,9 @@ export function BreakPlannerWorkspace({
   presets,
   defaultPresetId = "campbell-4-deliveries",
 }: BreakPlannerWorkspaceProps) {
+  const [showRoutePicker, setShowRoutePicker] = useState(true);
+  const [lastChoice, setLastChoice] = useState<StarterChoice | null>(null);
+
   // Active route preset / offline imported route
   const [activePresetId, setActivePresetId] =
     useState<PresetId>(defaultPresetId);
@@ -429,10 +434,7 @@ export function BreakPlannerWorkspace({
     setAnnouncement("Exited guided demo and returned to planner.");
   };
 
-  const handleSelectPreset = (presetId: PresetId) => {
-    if (presetId === activePresetId && !importStatus && !activeDispatchEdit) {
-      return;
-    }
+  const loadPreset = (presetId: PresetId) => {
     setActivePresetId(presetId);
     setRouteSessionVersion((v) => v + 1);
     setImportStatus(null);
@@ -442,6 +444,33 @@ export function BreakPlannerWorkspace({
     setAnnouncement(
       `Loaded ${target.presetName ?? presetId} (${target.legs.length} fixed legs) from precomputed offline OSRM cache.`
     );
+  };
+
+  const handleSelectPreset = (presetId: PresetId) => {
+    if (presetId === activePresetId && !importStatus && !activeDispatchEdit) {
+      return;
+    }
+    loadPreset(presetId);
+  };
+
+  const handleOpenRoutePicker = () => {
+    if (isSampleActive) handleExitDemoToPlanner();
+    setShowRoutePicker(true);
+  };
+
+  const handleChooseRoute = (choice: StarterChoice) => {
+    setLastChoice(choice);
+    setShowRoutePicker(false);
+    if (choice === "demo") {
+      handleTrySample();
+      return;
+    }
+
+    // Even reselecting the same tile starts a fresh plan with the fixture defaults.
+    loadPreset(choice);
+    const { defaults } = ROUTE_PRESETS[choice];
+    setSlackMin(defaults.slackMinutes);
+    setMinStopMin(defaults.minStopMinutes);
   };
 
   const handleImportRouteFile = async (file: File) => {
@@ -1346,6 +1375,16 @@ export function BreakPlannerWorkspace({
         ? `Live Bridged (${activeDispatchEdit.prevStop.code} → ${activeDispatchEdit.nextStop.code})`
         : null;
 
+  if (showRoutePicker) {
+    return (
+      <RoutePicker
+        presets={presets}
+        lastChoice={lastChoice}
+        onChoose={handleChooseRoute}
+      />
+    );
+  }
+
   return (
     <div className="flex h-dvh lg:h-screen flex-col overflow-hidden bg-slate-50">
       {/* Live region for screen-reader state updates */}
@@ -1357,6 +1396,7 @@ export function BreakPlannerWorkspace({
         overtureRelease={activeCache.metadata.overtureRelease}
         activePresetId={activePresetId}
         onSelectPreset={handleSelectPreset}
+        onOpenRoutePicker={handleOpenRoutePicker}
         onTrySample={handleTrySample}
         onImportRouteFile={handleImportRouteFile}
         importStatus={importStatus}

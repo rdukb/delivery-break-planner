@@ -1,7 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OVERTURE_COVERAGE_BBOX } from "@/data/itinerary";
+import { RoutePicker } from "@/components/RoutePicker";
+import { OVERTURE_COVERAGE_BBOX, ROUTE_PRESETS } from "@/data/itinerary";
 import { evaluateAllCandidates } from "@/lib/evaluator";
 import { loadAllRouteCaches } from "@/lib/routeCache";
 import {
@@ -52,6 +55,24 @@ describe("Bundled sample route JSONs (8-stop, 10-stop, 12-stop)", () => {
     },
   ];
 
+  it("offers the demo and three cached routes, using the 40-minute sample instead of the tour loop", () => {
+    const html = renderToStaticMarkup(
+      createElement(RoutePicker, {
+        presets: loadAllRouteCaches(),
+        lastChoice: null,
+        onChoose: vi.fn(),
+      })
+    );
+    const buttons = html.match(/<button\b.*?<\/button>/gs) ?? [];
+    expect(buttons).toHaveLength(4);
+    expect(buttons[0]).toContain("Guided Demo");
+    for (const [index, stops, minutes] of [[1, 10, 40], [2, 8, 25], [3, 12, 32]]) {
+      expect(buttons[index]).toContain(`${stops}-stop route`);
+      expect(buttons[index]).toContain("Campbell / West San Jose");
+      expect(buttons[index]).toContain(`${minutes} min drive`);
+    }
+  });
+
   it("all 3 JSONs have valid schema, exact stop counts/ordering, coordinates inside Overture bounds, and import offline with 0 fetch calls", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const bundledCaches = loadAllRouteCaches();
@@ -66,6 +87,7 @@ describe("Bundled sample route JSONs (8-stop, 10-stop, 12-stop)", () => {
       expect(parsed.format).toBe("delivery-break-planner-example-route");
       expect(parsed.region).toBe("campbell-west-sj-overture-2026-11-18");
       expect(parsed.presetId).toBe(tc.presetId);
+      expect(ROUTE_PRESETS[tc.presetId].defaults).toEqual(parsed.defaults);
       expect(parsed.defaults.slackMinutes).toBe(tc.expectedSlackMin);
       expect(parsed.defaults.minStopMinutes).toBe(tc.expectedMinStopMin);
       expect(

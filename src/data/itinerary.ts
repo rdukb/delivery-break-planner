@@ -13,6 +13,7 @@ export const SAFEWAY_WINCHESTER_GERS_ID =
 export const EXAMPLE_ROUTE_SCHEMA_VERSION = "1.0" as const;
 export const EXAMPLE_ROUTE_FORMAT =
   "delivery-break-planner-example-route" as const;
+export const ROUTE_AREA = "Campbell / West San Jose";
 export const EXAMPLE_ROUTE_REGION =
   "campbell-west-sj-overture-2026-11-18" as const;
 
