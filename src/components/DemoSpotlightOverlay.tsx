@@ -323,13 +323,15 @@ export function DemoSpotlightOverlay({
     top: ["top", "bottom", "left", "right"],
   };
   // Keep the callout clear of the alternate stop action in the left rail.
+  // In list view, leave the map notice and break summary readable.
+  const preferredSide = spec.itinerarySelector && !isPin ? "bottom" : spec.preferredSide;
   const chosenSide =
-    fallbackOrder[spec.preferredSide].find((side) => {
+    fallbackOrder[preferredSide].find((side) => {
       if (side === "left" && itineraryRow) {
         return anchorLeft - gap - cardW >= itineraryRow.left + itineraryRow.width;
       }
       return canFitSide(side);
-    }) ?? spec.preferredSide;
+    }) ?? preferredSide;
 
   let calloutLeft = margin;
   let calloutTop = margin;
