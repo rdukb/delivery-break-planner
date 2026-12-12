@@ -81,6 +81,8 @@ npm run dev
 
 Then open [http://localhost:3000](http://localhost:3000). For architecture, tests, production builds, Overture DuckDB extraction, OSRM cache regeneration, and deployment notes, see the **[Developer Guide](docs/DEVELOPMENT.md)**.
 
+Rajesh built Routebreak with [AI assistance](docs/DESIGN_DECISIONS.md#ai-assistance).
+
 ### Data attribution
 
 - **Places:** [Overture Maps Foundation](https://overturemaps.org/) Places (`release 2026-11-18.0`, v2.0.0 schema, Campbell / West San Jose extract in [`data/overture_places_campbell.geojson`](data/overture_places_campbell.geojson)) — multi-licensed under [`CDLA-Permissive-2.0`](licenses/CDLA-PERMISSIVE-2.0.txt) (Overture, Meta, Microsoft, BrightQuery, DAC, Uberall), [`Apache-2.0`](licenses/APACHE-2.0.txt) with [`Foursquare NOTICE`](licenses/FOURSQUARE-NOTICE.txt) (Foursquare, © Foursquare Labs, Inc.), and `CC0-1.0` (AllThePlaces).

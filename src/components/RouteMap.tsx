@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import maplibregl from "maplibre-gl";
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRightLeft,
   CheckCircle2,
   Compass,
@@ -1305,10 +1306,11 @@ export function RouteMap({
 
     const highlightedBreak = previewBreak ?? addedBreak;
     if (highlightedBreak) {
-      const targetCandidate = candidates.find(
-        (c) => c.place.id === highlightedBreak.placeId
-      );
-      if (targetCandidate) {
+      // Filtering results must not hide a break already on the route.
+      const coordinates = previewBreak
+        ? candidates.find((c) => c.place.id === previewBreak.placeId)?.place.coordinates
+        : addedBreakCoordinates;
+      if (coordinates) {
         const isCommittedMarker =
           Boolean(addedBreak) &&
           addedBreak?.placeId === highlightedBreak.placeId &&
@@ -1337,7 +1339,7 @@ export function RouteMap({
         el.textContent = "B";
 
         breakMarkerRef.current = new maplibregl.Marker({ element: el })
-          .setLngLat(targetCandidate.place.coordinates)
+          .setLngLat(coordinates)
           .addTo(map);
       }
     }
@@ -1346,6 +1348,7 @@ export function RouteMap({
     candidates,
     previewBreak,
     addedBreak,
+    addedBreakCoordinates,
     liveRecalcLegIndices,
     minStopMin,
     selectedCandidateId,
@@ -1405,7 +1408,11 @@ export function RouteMap({
                 type="button"
                 data-testid="demo-replay"
                 onClick={onReplayDemo}
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 shadow-2xs hover:bg-slate-100 hover:border-slate-400 transition-colors"
+                className={
+                  guidedDemo.stage === "complete"
+                    ? "rounded-md px-2 py-2 text-xs font-medium text-emerald-900 underline underline-offset-2 hover:bg-emerald-100"
+                    : "rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 shadow-2xs hover:bg-slate-100 hover:border-slate-400 transition-colors"
+                }
               >
                 Replay Demo
               </button>
@@ -1418,12 +1425,15 @@ export function RouteMap({
                 autoFocus
                 data-testid="demo-back-to-routes"
                 onClick={onBackToRoutes}
-                className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold shadow-2xs transition-colors ${
+                className={
                   guidedDemo.stage === "complete"
-                    ? "border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800"
-                    : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:border-slate-400"
-                }`}
+                    ? "inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-emerald-800"
+                    : "rounded-md border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-100 hover:border-slate-400"
+                }
               >
+                {guidedDemo.stage === "complete" && (
+                  <ArrowLeft className="size-4" aria-hidden="true" />
+                )}
                 Back to routes
               </button>
             )}
@@ -1555,7 +1565,11 @@ export function RouteMap({
                 : "Break Added";
 
           return (
-            <div className="pointer-events-auto absolute top-3 left-1/2 z-10 -translate-x-1/2 max-w-[92%]">
+            <div
+              role="region"
+              aria-label="Active break"
+              className="pointer-events-auto absolute top-3 left-1/2 z-10 -translate-x-1/2 max-w-[92%]"
+            >
               <div
                 role={warning ? "status" : undefined}
                 className={`flex flex-wrap items-center gap-2.5 rounded-xl border px-3.5 py-2 shadow-lg backdrop-blur-xs ${containerClasses}`}

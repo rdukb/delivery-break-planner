@@ -2,9 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
-  AlertTriangle,
   ArrowLeft,
-  CheckCircle2,
   Clock,
   Coffee,
   HelpCircle,
@@ -12,9 +10,7 @@ import {
   Route,
   X,
 } from "lucide-react";
-import type { BreakInsertionSelection } from "@/types/planner";
 import { ROUTE_AREA } from "@/data/itinerary";
-import { formatAddedDrive, getActiveBreakWarning } from "@/lib/evaluator";
 import { formatSignedMinutes } from "@/lib/replaceDelivery";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 import { PlannerControlsModal } from "@/components/PlannerControlsModal";
@@ -31,8 +27,6 @@ interface HeaderBarProps {
   onSlackMinChange: (mins: number) => void;
   minStopMin: number;
   onMinStopMinChange: (mins: number) => void;
-  addedBreak: BreakInsertionSelection | null;
-  onRemoveAddedBreak: () => void;
   activeDispatchEdit: ActiveDispatchEdit | null;
   isDemoMode?: boolean;
 }
@@ -47,8 +41,6 @@ export function HeaderBar({
   onSlackMinChange,
   minStopMin,
   onMinStopMinChange,
-  addedBreak,
-  onRemoveAddedBreak,
   activeDispatchEdit,
   isDemoMode = false,
 }: HeaderBarProps) {
@@ -270,7 +262,7 @@ export function HeaderBar({
         </div>
       </div>
 
-      {/* Row 2: Route details, active break, data and help */}
+      {/* Row 2: Route details, data and help */}
       <div
         className={`flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 border-t border-slate-100 pt-1.5 transition-opacity ${
           isDemoMode
@@ -313,86 +305,7 @@ export function HeaderBar({
           </p>
         </div>
 
-        {/* During the tour, the map and itinerary already show the active break. */}
         <div className="flex flex-wrap items-center gap-1.5">
-          {addedBreak &&
-            !isDemoMode &&
-            (() => {
-              const warning = getActiveBreakWarning(
-                addedBreak.fitStatus,
-                addedBreak.timeLeftSec,
-                minStopMin * 60
-              );
-              const isOver = addedBreak.fitStatus === "over_budget";
-              const isTight = addedBreak.fitStatus === "tight";
-              const isUnavailable =
-                addedBreak.fitStatus === "route_unavailable";
-              const pillClasses = isOver
-                ? "border-rose-400 bg-rose-50 text-rose-950"
-                : isTight
-                  ? "border-amber-400 bg-amber-50 text-amber-950"
-                  : isUnavailable
-                    ? "border-slate-300 bg-slate-100 text-slate-800"
-                    : "border-emerald-300 bg-emerald-50 text-emerald-900";
-              const removeBtnClasses = isOver
-                ? "border-rose-300 text-rose-900 hover:bg-rose-100"
-                : isTight
-                  ? "border-amber-300 text-amber-950 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200"
-                  : "border-emerald-200 text-emerald-900 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200";
-
-              return (
-                <div
-                  role={warning ? "status" : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-full border pl-2 pr-1 py-0.5 text-[11px] font-semibold shadow-2xs ${pillClasses}`}
-                >
-                  {warning ? (
-                    <AlertTriangle
-                      className={`h-3 w-3 shrink-0 ${
-                        isOver ? "text-rose-600" : "text-amber-600"
-                      }`}
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <CheckCircle2
-                      className="h-3 w-3 text-emerald-600 shrink-0"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span className="truncate max-w-[360px]">
-                    {warning ? (
-                      <>
-                        Leg {addedBreak.legIndex}: {addedBreak.placeName} ·{" "}
-                        <strong className="font-bold">
-                          {isOver
-                            ? "Over"
-                            : isTight
-                              ? "Tight"
-                              : "Unavailable"}
-                          :
-                        </strong>{" "}
-                        {warning}
-                      </>
-                    ) : (
-                      <>
-                        Added on Leg {addedBreak.legIndex}:{" "}
-                        {addedBreak.placeName} (
-                        {formatAddedDrive(addedBreak.addedDriveSec)} drive)
-                      </>
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onRemoveAddedBreak}
-                    aria-label={`Remove added break ${addedBreak.placeName}`}
-                    className={`inline-flex shrink-0 items-center gap-0.5 rounded-full bg-white px-1.5 py-0.5 text-[10px] font-semibold border transition-colors ${removeBtnClasses}`}
-                  >
-                    <X className="h-2.5 w-2.5" aria-hidden="true" />
-                    Remove
-                  </button>
-                </div>
-              );
-            })()}
-
           {/* Data & Routing Details Popover (release, routing provenance & credits kept accessible) */}
           <div ref={dataDetailsRef} className="relative">
             <button

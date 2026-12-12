@@ -1099,8 +1099,6 @@ function PlannerSession({
         onSlackMinChange={setSlackMin}
         minStopMin={minStopMin}
         onMinStopMinChange={setMinStopMin}
-        addedBreak={addedBreak}
-        onRemoveAddedBreak={handleRemoveAddedBreak}
         activeDispatchEdit={activeDispatchEdit}
         isDemoMode={isSampleActive}
       />
@@ -1127,7 +1125,7 @@ function PlannerSession({
         {/* Left Decision Rail (~436px on desktop) */}
         <aside
           aria-label="Break decision rail"
-          className="flex w-full lg:w-[436px] shrink-0 flex-col h-full min-h-0 overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-200 bg-white max-h-[55vh] lg:max-h-none"
+          className="rail-scroll flex w-full lg:w-[436px] shrink-0 flex-col h-full min-h-0 overflow-y-auto border-b lg:border-b-0 lg:border-r border-slate-200 bg-white max-h-[55vh] lg:max-h-none"
         >
           {/* Fixed-Order Itinerary Strip */}
           <ItineraryStrip
@@ -1201,253 +1199,268 @@ function PlannerSession({
             />
           )}
 
-          {/* Filter Row — pinned directly above the single candidate list scroll container */}
-          <search
-            aria-label="Filter break candidates"
-            className="shrink-0 border-b border-slate-200 bg-white px-3.5 py-2 space-y-1.5"
+          <section
+            aria-labelledby="find-break-title"
+            className="m-2 flex flex-1 flex-col rounded-lg border border-slate-300 bg-white"
           >
-            {/* Break Need Chips */}
-            <div
-              className="flex flex-wrap items-center gap-1.5"
-              role="group"
-              aria-label="Break need filter"
-            >
-              {NEED_OPTIONS.map((need) => {
-                const active = needFilter === need;
-                return (
-                  <button
-                    key={need}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setNeedFilter(need)}
-                    className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
-                      active
-                        ? "bg-slate-900 text-white shadow-2xs"
-                        : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                    }`}
-                  >
-                    {NEED_SHORT_LABELS[need]}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Leg Selector + Name Search */}
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1 min-w-0">
-                <label htmlFor="leg-filter-select" className="visually-hidden">
-                  Filter by delivery leg
-                </label>
-                <Filter
-                  className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                  aria-hidden="true"
-                />
-                <select
-                  id="leg-filter-select"
-                  value={legFilter === "all" ? "all" : String(legFilter)}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setLegFilter(
-                      val === "all" ? "all" : (Number(val) as LegIndex)
-                    );
-                  }}
-                  className="h-8 w-full rounded-md border border-slate-200 bg-slate-50 pl-7 pr-2 text-xs font-medium text-slate-800 hover:bg-white"
-                >
-                  <option value="all">
-                    Best Leg (All {effectiveRoute.legs.length})
-                  </option>
-                  {effectiveRoute.legs.map((leg) => {
-                    const isEditedLeg =
-                      liveRecalcLegIndices?.includes(leg.legIndex) ?? false;
-                    return (
-                      <option key={leg.id} value={String(leg.legIndex)}>
-                        {leg.label}
-                        {isEditedLeg ? " (Cached)" : ""}
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-
-              <div className="relative w-40 sm:w-44 shrink-0">
-                <label htmlFor="candidate-search" className="visually-hidden">
-                  Search break stops by name
-                </label>
-                <Search
-                  className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                  aria-hidden="true"
-                />
-                <input
-                  id="candidate-search"
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search place…"
-                  className="h-8 w-full rounded-md border border-slate-200 bg-slate-50 pl-7 pr-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white"
-                />
-              </div>
-            </div>
-
-            {/* Upfront disclaimer when filtering for Grocery / Fuel (Restroom?) */}
-            {needFilter === "grocery_restroom" && (
-              <div
-                role="note"
-                className="flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-snug text-amber-950"
-              >
-                <AlertTriangle
-                  className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600"
-                  aria-hidden="true"
-                />
-                <span>
-                  <strong className="font-semibold">
-                    Restroom access is not confirmed
-                  </strong>{" "}
-                  in Overture Places. Grocery, convenience, and gas stations are
-                  shown as likely candidates only—verify on site, especially{" "}
-                  <span className="font-semibold">Unverified</span> records.
-                </span>
-              </div>
-            )}
-
-            {/* Compact Fit Summary Strip + Overall-Budget Scope Clarification */}
-            <div className="space-y-1 pt-0.5">
-              <div className="flex items-center justify-between text-[11px] text-slate-600 tabular-nums">
-                <span className="font-medium">
-                  {candidates.length} Overture{" "}
-                  {candidates.length === 1 ? "place" : "places"}
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-emerald-700">
-                    {fitCounts.fits} Fits budget
-                  </span>
-                  <span className="font-semibold text-amber-700">
-                    {fitCounts.tight} Tight
-                  </span>
-                  <span className="font-semibold text-rose-700">
-                    {fitCounts.overBudget} Over
-                  </span>
-                  {fitCounts.unavailable > 0 && (
-                    <span className="font-semibold text-slate-600">
-                      {fitCounts.unavailable} N/A
-                    </span>
-                  )}
-                </div>
-              </div>
-              <p className="flex items-start gap-1 text-[10px] leading-snug text-slate-500">
-                <Info
-                  className="mt-0.5 h-3 w-3 shrink-0 text-slate-400"
-                  aria-hidden="true"
-                />
-                <span>
-                  <strong className="font-semibold text-slate-600">
-                    Fits budget
-                  </strong>{" "}
-                  checks your extra time budget only—per-stop delivery
-                  appointment windows are not modeled.
-                </span>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 px-2.5 py-2">
+              <h2 id="find-break-title" className="text-sm font-bold text-slate-900">
+                Find a break
+              </h2>
+              <p className="text-[11px] text-slate-600">
+                Filter places here. Set <strong>Minimum break</strong> above.
               </p>
             </div>
-          </search>
-
-          {/* Single Dedicated Candidate List Scroll Container */}
-          <div
-            data-testid="candidate-list-scroll"
-            className="rail-scroll flex-1 min-h-0 overflow-y-auto px-3.5 py-2.5 pb-6 space-y-2.5 bg-slate-50/40"
-          >
-            {candidates.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-8 text-center">
-                <p className="text-sm font-semibold text-slate-800">
-                  No break stops match your filters
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  Try clearing the search box or switching back to All
-                  categories.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNeedFilter("all");
-                    setLegFilter("all");
-                    setSearchQuery("");
-                  }}
-                  className="mt-3 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
-                >
-                  Reset filters
-                </button>
-              </div>
-            ) : (
-              <>
-                {/* Honest No-Good-Fit notice when ZERO candidates meet the minimum stop time */}
-                {fitCounts.fits === 0 && (
-                  <div
-                    role="status"
-                    data-testid="no-good-fit-banner"
-                    className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950 space-y-1"
-                  >
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <AlertTriangle
-                        className="h-3.5 w-3.5 shrink-0 text-amber-600"
-                        aria-hidden="true"
-                      />
-                      <span>No break fits your current time budget</span>
-                    </div>
-                    <p className="text-[11px] leading-snug text-amber-900">
-                      None of the {candidates.length} displayed options leave at
-                      least{" "}
-                      <strong className="font-semibold">
-                        {minStopMin} min
-                      </strong>{" "}
-                      on-site within your{" "}
-                      <strong className="font-semibold">
-                        {Math.max(0, Math.round(effectiveSlackSec / 60))} min
-                      </strong>{" "}
-                      extra time budget. Rather than recommending a least-bad
-                      stop, adjust your extra time budget or minimum break—or
-                      skip a cancelled delivery to free up time.
-                    </p>
-                  </div>
-                )}
-
-                {candidates.map((candidate) => {
-                  const isPreviewed =
-                    previewCandidate?.place.id === candidate.place.id;
-                  const isAdded = addedBreak?.placeId === candidate.place.id;
-                  const isDemoSafeway =
-                    sampleSafewayPlaceId !== null &&
-                    candidate.place.id === sampleSafewayPlaceId;
-                  const demoHighlightAction =
-                    isDemoSafeway &&
-                    guidedDemo?.targetControl === "safeway_preview"
-                      ? ("preview" as const)
-                      : null;
-                  const isDimmedForDemo = false;
+            <search
+              aria-label="Filter break candidates"
+              className="shrink-0 border-b border-slate-200 px-2.5 pb-2 space-y-1.5"
+            >
+              {/* Break Need Chips */}
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label="Break need filter"
+              >
+                {NEED_OPTIONS.map((need) => {
+                  const active = needFilter === need;
                   return (
-                    <CandidateCard
-                      key={candidate.place.id}
-                      candidate={candidate}
-                      legFilter={legFilter}
-                      minStopSec={minStopMin * 60}
-                      isPreviewed={isPreviewed}
-                      isAdded={isAdded}
-                      demoHighlightAction={demoHighlightAction}
-                      isDimmedForDemo={isDimmedForDemo}
-                      cardRef={isDemoSafeway ? safewayCardRef : undefined}
-                      onCheckLiveLeg={
-                        activeDispatchEdit
-                          ? handleCheckCandidateLeg
-                          : undefined
-                      }
-                      onPreview={handlePreviewCandidate}
-                      onAddBreak={(c) =>
-                        handleAddBreakOnLeg(c, c.selectedLeg.legIndex)
-                      }
-                      onRemoveBreak={handleRemoveAddedBreak}
-                    />
+                    <button
+                      key={need}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setNeedFilter(need)}
+                      className={`rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
+                        active
+                          ? "bg-slate-900 text-white shadow-2xs"
+                          : "border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {NEED_SHORT_LABELS[need]}
+                    </button>
                   );
                 })}
-              </>
-            )}
-          </div>
+              </div>
+
+              {/* Leg Selector + Name Search */}
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <label htmlFor="leg-filter-select" className="visually-hidden">
+                    Filter by delivery leg
+                  </label>
+                  <Filter
+                    className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <select
+                    id="leg-filter-select"
+                    value={legFilter === "all" ? "all" : String(legFilter)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setLegFilter(
+                        val === "all" ? "all" : (Number(val) as LegIndex)
+                      );
+                    }}
+                    className="h-8 w-full rounded-md border border-slate-200 bg-slate-50 pl-7 pr-2 text-xs font-medium text-slate-800 hover:bg-white"
+                  >
+                    <option value="all">
+                      Best Leg (All {effectiveRoute.legs.length})
+                    </option>
+                    {effectiveRoute.legs.map((leg) => {
+                      const isEditedLeg =
+                        liveRecalcLegIndices?.includes(leg.legIndex) ?? false;
+                      return (
+                        <option key={leg.id} value={String(leg.legIndex)}>
+                          {leg.label}
+                          {isEditedLeg ? " (Cached)" : ""}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div className="relative w-40 sm:w-44 shrink-0">
+                  <label htmlFor="candidate-search" className="visually-hidden">
+                    Search break stops by name
+                  </label>
+                  <Search
+                    className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="candidate-search"
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search place…"
+                    className="h-8 w-full rounded-md border border-slate-200 bg-slate-50 pl-7 pr-2 text-xs text-slate-900 placeholder:text-slate-400 focus:bg-white"
+                  />
+                </div>
+              </div>
+
+              {/* Upfront disclaimer when filtering for Grocery / Fuel (Restroom?) */}
+              {needFilter === "grocery_restroom" && (
+                <div
+                  role="note"
+                  className="flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] leading-snug text-amber-950"
+                >
+                  <AlertTriangle
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong className="font-semibold">
+                      Restroom access is not confirmed
+                    </strong>{" "}
+                    in Overture Places. Grocery, convenience, and gas stations are
+                    shown as likely candidates only—verify on site, especially{" "}
+                    <span className="font-semibold">Unverified</span> records.
+                  </span>
+                </div>
+              )}
+
+              {/* Compact Fit Summary Strip + Overall-Budget Scope Clarification */}
+              <div className="space-y-1 pt-0.5">
+                <div className="flex items-center justify-between text-[11px] text-slate-600 tabular-nums">
+                  <span role="status" className="font-medium">
+                    {candidates.length} Overture{" "}
+                    {candidates.length === 1 ? "place" : "places"}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-emerald-700">
+                      {fitCounts.fits} Fits budget
+                    </span>
+                    <span className="font-semibold text-amber-700">
+                      {fitCounts.tight} Tight
+                    </span>
+                    <span className="font-semibold text-rose-700">
+                      {fitCounts.overBudget} Over
+                    </span>
+                    {fitCounts.unavailable > 0 && (
+                      <span className="font-semibold text-slate-600">
+                        {fitCounts.unavailable} N/A
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <p className="flex items-start gap-1 text-[10px] leading-snug text-slate-500">
+                  <Info
+                    className="mt-0.5 h-3 w-3 shrink-0 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    <strong className="font-semibold text-slate-600">
+                      Fits budget
+                    </strong>{" "}
+                    checks your extra time budget only—per-stop delivery
+                    appointment windows are not modeled.
+                  </span>
+                </p>
+              </div>
+            </search>
+
+            {/* Single Dedicated Candidate List Scroll Container */}
+            <div
+              data-testid="candidate-list-scroll"
+              role="region"
+              aria-label="Break results"
+              tabIndex={0}
+              className="rail-scroll h-0 min-h-24 flex-auto overflow-y-auto rounded-b-lg bg-slate-50/60 px-2.5 py-2.5 pb-6 space-y-2.5 focus-visible:-outline-offset-2"
+            >
+              {candidates.length === 0 ? (
+                <div className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-8 text-center">
+                  <p className="text-sm font-semibold text-slate-800">
+                    No break stops match your filters
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Try clearing the search box or switching back to All
+                    categories.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNeedFilter("all");
+                      setLegFilter("all");
+                      setSearchQuery("");
+                    }}
+                    className="mt-3 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    Reset filters
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* Honest No-Good-Fit notice when ZERO candidates meet the minimum stop time */}
+                  {fitCounts.fits === 0 && (
+                    <div
+                      role="status"
+                      data-testid="no-good-fit-banner"
+                      className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950 space-y-1"
+                    >
+                      <div className="flex items-center gap-1.5 font-bold">
+                        <AlertTriangle
+                          className="h-3.5 w-3.5 shrink-0 text-amber-600"
+                          aria-hidden="true"
+                        />
+                        <span>No break fits your current time budget</span>
+                      </div>
+                      <p className="text-[11px] leading-snug text-amber-900">
+                        None of the {candidates.length} displayed options leave at
+                        least{" "}
+                        <strong className="font-semibold">
+                          {minStopMin} min
+                        </strong>{" "}
+                        on-site within your{" "}
+                        <strong className="font-semibold">
+                          {Math.max(0, Math.round(effectiveSlackSec / 60))} min
+                        </strong>{" "}
+                        extra time budget. Rather than recommending a least-bad
+                        stop, adjust your extra time budget or minimum break—or
+                        skip a cancelled delivery to free up time.
+                      </p>
+                    </div>
+                  )}
+
+                  {candidates.map((candidate) => {
+                    const isPreviewed =
+                      previewCandidate?.place.id === candidate.place.id;
+                    const isAdded = addedBreak?.placeId === candidate.place.id;
+                    const isDemoSafeway =
+                      sampleSafewayPlaceId !== null &&
+                      candidate.place.id === sampleSafewayPlaceId;
+                    const demoHighlightAction =
+                      isDemoSafeway &&
+                      guidedDemo?.targetControl === "safeway_preview"
+                        ? ("preview" as const)
+                        : null;
+                    const isDimmedForDemo = false;
+                    return (
+                      <CandidateCard
+                        key={candidate.place.id}
+                        candidate={candidate}
+                        legFilter={legFilter}
+                        minStopSec={minStopMin * 60}
+                        isPreviewed={isPreviewed}
+                        isAdded={isAdded}
+                        demoHighlightAction={demoHighlightAction}
+                        isDimmedForDemo={isDimmedForDemo}
+                        cardRef={isDemoSafeway ? safewayCardRef : undefined}
+                        onCheckLiveLeg={
+                          activeDispatchEdit
+                            ? handleCheckCandidateLeg
+                            : undefined
+                        }
+                        onPreview={handlePreviewCandidate}
+                        onAddBreak={(c) =>
+                          handleAddBreakOnLeg(c, c.selectedLeg.legIndex)
+                        }
+                        onRemoveBreak={handleRemoveAddedBreak}
+                      />
+                    );
+                  })}
+                </>
+              )}
+            </div>
+          </section>
 
           {/* Selected Candidate Inspector (Overture Data & Honesty Panel) */}
           {previewCandidate && previewBreak && (

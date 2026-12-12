@@ -38,3 +38,14 @@ The planner checks the selected edit before enabling **Apply**. If a route is mi
 On the 10-stop planner route, skipping Stop 9 with a Shell break on Leg 9 requires both the direct route from Stop 8 to Stop 10 and the detour between those stops via Shell. The difference between their cached driving times gives the new detour cost.
 
 In the Guided Demo, Skip affects Legs 6 and 7 and Replace affects Legs 5 and 6. The Safeway detour on Leg 9 stays the same. The change in driving time adjusts the available break time through the finish-target calculation above.
+
+## AI assistance
+
+Rajesh made the product decisions and owns testing and release approval.
+
+- **ChatGPT Dot** helped brainstorm ideas, narrow the scope, prioritize usability issues and verify the release.
+- **Gemini** refined prompts for implementation and testing.
+- **Antigravity** implemented the initial interface and helped refine it and fix bugs.
+- **Codex (Astra)** built the route picker, added cached routes for a limited set of delivery changes, and updated regression tests and documentation.
+
+**ChatGPT, Gemini and Claude** also gave feedback on an earlier README. Those reviews covered the document only and did not validate the final app. Claude also proposed early interface changes.

@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HeaderBar } from "@/components/HeaderBar";
+import { RouteMap } from "@/components/RouteMap";
 import { RoutePicker } from "@/components/RoutePicker";
 import { OVERTURE_COVERAGE_BBOX, ROUTE_PRESETS } from "@/data/itinerary";
 import { evaluateAllCandidates } from "@/lib/evaluator";
@@ -92,8 +93,6 @@ describe("Bundled sample route JSONs (8-stop, 10-stop, 12-stop)", () => {
       onSlackMinChange: vi.fn(),
       minStopMin: 8,
       onMinStopMinChange: vi.fn(),
-      addedBreak: null,
-      onRemoveAddedBreak: vi.fn(),
       activeDispatchEdit: null,
     };
     const header = renderToStaticMarkup(createElement(HeaderBar, props));
@@ -109,6 +108,56 @@ describe("Bundled sample route JSONs (8-stop, 10-stop, 12-stop)", () => {
       createElement(HeaderBar, { ...props, isDemoMode: true })
     );
     expect(demo).not.toMatch(/Back to routes|Back to Planner|guided demo/i);
+  });
+
+  it("shows the active break warning and Remove, with separate actions during preview", () => {
+    const routeKey = "campbell-10-now-or-later";
+    const cache = loadAllRouteCaches()[routeKey];
+    const candidates = evaluateAllCandidates(
+      cache.candidates,
+      cache.baselineLegs,
+      cache.legs,
+      { slackBudgetSec: 720, minStopSec: 480, legFilter: 9, needFilter: "all" }
+    );
+    const shell = candidates.find((c) => c.place.name === "Shell")!;
+    const addedBreak = {
+      placeId: shell.place.id,
+      placeName: shell.place.name,
+      primaryCategory: shell.place.primaryCategory,
+      legIndex: shell.selectedLeg.legIndex,
+      addedDriveSec: shell.addedDriveSec,
+      timeLeftSec: shell.timeLeftSec,
+      fitStatus: shell.fitStatus,
+      geometry: shell.selectedLeg.geometry,
+    };
+    const props = {
+      routeKey,
+      stops: cache.stops,
+      baselineLegs: cache.baselineLegs,
+      candidates,
+      addedBreak,
+      addedBreakCoordinates: shell.place.coordinates,
+      minStopMin: 8,
+      selectedCandidateId: null,
+      onSelectCandidateFromMap: vi.fn(),
+      onAddPreviewBreak: vi.fn(),
+      onDismissPreview: vi.fn(),
+      onRemoveAddedBreak: vi.fn(),
+    };
+    const active = renderToStaticMarkup(
+      createElement(RouteMap, { ...props, previewBreak: null })
+    );
+    expect(active.match(/aria-label="Active break"/g)).toHaveLength(1);
+    expect(active).toContain("Shell");
+    expect(active).toContain("7 min 54 sec available (8 min minimum)");
+    expect(active).toContain("Remove");
+
+    const preview = renderToStaticMarkup(
+      createElement(RouteMap, { ...props, previewBreak: addedBreak })
+    );
+    expect(preview).not.toContain('aria-label="Active break"');
+    expect(preview).toContain("Add Break");
+    expect(preview).toContain("Dismiss");
   });
 
   it("all 3 JSONs have valid schema, exact stop counts/ordering, coordinates inside Overture bounds, and import offline with 0 fetch calls", () => {
