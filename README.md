@@ -1,79 +1,72 @@
-# Delivery Break Planner
+# Delivery Break Planner (Routebreak)
 
-“I have a fixed delivery route. Can I fit a 10-minute break before my planned finish?”
+Routebreak helps a delivery driver on a fixed-order route see where a break fits before their planned finish—without reordering deliveries.
 
-**Live demo:** [https://routebreak.vercel.app/](https://routebreak.vercel.app/) *(desktop recommended; no installation or source ZIP required).*
-
----
-
-## Try the 30-second demo
-
-**What to watch for:** Dispatch cancels Stop 6, and the shorter drive gives the same Safeway break more time—flipping it from **Tight** to **Fits budget** without reordering deliveries or moving the break.
-
-1. In the header beside the title, click **Try the 30-second demo**. The app loads **10-Stop Route (Campbell / West SJ)** from cache with **Overall Slack** at **12 min**, **Min Stop** at **10 min**, and **Safeway (`1305 S Winchester Blvd`, Leg 9)** already added as **Tight** (`9 min 37 sec available (10 min minimum)` / `9m 37s left`).
-2. In **Fixed Itinerary**, click the highlighted **Skip** button.
-3. Confirm **Stop 6: Campbell Community Center** is selected and click **Apply Skip (Live)**. The same **Safeway (`1305 S Winchester Blvd`, Leg 9)** break now shows **Fits budget** with about **13 min** available, and the demo bar updates to **Demo complete** with **Back to planner** and **Replay demo**.
-4. Click **Undo** in the finish-target summary bar to reverse only the skip (restoring **Tight** at `9m 37s` while staying in the demo), **Replay demo** to restart from cache, or **Back to planner** to restore your previous route and settings.
-
-If the full route isn’t visible, click **Fit Route** to bring it back into view.
+- **Public app:** [https://routebreak.vercel.app/](https://routebreak.vercel.app/) *(desktop recommended, `1280×720+`; no installation or API keys required)*
+- **Start here:** Click **Try the guided demo** in the header beside the app title.
 
 ---
 
-## Try next
+## Guided demo walkthrough
 
-### Manual walkthrough (set up the same scenario yourself)
+The guided demo runs on the cached **10-stop route** (`12 min` **Overall Slack**, `10 min` **Minimum break duration**) with no break pre-added, spotlighting each real control in order:
 
-1. In the header, select **10-Stop Route (Campbell / West SJ)**. Set **Overall Slack** to **12 min** (`12m`) and **Min Stop** to **10 min**.
-2. In **Search place…**, type `Safeway` and select **Safeway (`1305 S Winchester Blvd`, Leg 9)**. Click **Preview**, then **Add Break**—it shows **Tight** (`9 min 37 sec available (10 min minimum)`).
-3. In **Fixed Itinerary**, click **Skip**, choose **Stop 6: Campbell Community Center**, and click **Apply Skip (Live)**. The same break flips to **Fits budget** (~13 min left); click **Undo** to restore **Tight**.
+1. **Add a break (`1 of 3`):** On **Safeway (`1305 S Winchester Blvd`, Leg 9)**, click **Preview**, then **Add Break**. Safeway adds `+2 min` driving and leaves **`9 min 37 sec`** (`9m 37s`)—marked **Tight** because it is short of the `10 min` minimum.
+2. **Skip Stop 6 (`2 of 3`):** Select **Stop 6** (`Campbell Community Center`) on the map (or its row in **Fixed Itinerary**), click **Skip Stop 6**, and confirm with **Apply Skip**.
+   - **What changes:** Bridging Stop 5 → Stop 7 trims `3 min` of driving (`39 min → 36 min`), so the **same Safeway break** flips from **Tight** (`9m 37s`) to **Fits budget** (**`13 min`** available)—without moving the break or reordering the remaining deliveries.
+3. **Undo, then Replace & Revert (`2 of 3` → `3 of 3`):**
+   - Click **Undo** to restore Stop 6 and watch Safeway return to **Tight** (`9m 37s`).
+   - Select **Stop 5** (`Rosemary Elementary School`), click **Replace Stop 5**, keep **Campbell Park** selected, and click **Apply Replacement**. Moving Stop 5 adds **`+5 min`** of driving (`39 min → 44 min`), squeezing Safeway from **`9 min 37 sec`** down to **`4 min`** (**Tight**).
+   - Click **Revert** to restore Stop 5 and reach **Walkthrough complete**.
 
-### Replace a delivery stop (live 2-leg recalculation)
+Use **Replay Demo** anytime to restart at step 1, or **Back to Planner** to exit and restore your previous route, break, and settings.
 
-With a break added, click **Replace** in **Fixed Itinerary** (or on an interior stop row when **Expanded**). Pick an interior stop and an uncached public landmark (*Campbell Park*, *San Jose City College*, or *John D. Morgan Park*) to preview its **Proposed replacement** pin on the map with zero routing calls, then click **Apply Replacement (Live)** to recalculate only the two adjacent legs against your original finish target. Click **Revert** anytime to restore the cached route offline.
+---
 
-### Sample routes (offline JSON import)
+## Using the planner
 
-Download any bundled JSON below, click **Import Route JSON** in the header, and select the file to load the route and Overture candidates from the offline cache with zero OSRM calls (loading a new route resets active search, category, and leg filters to **All**).
+- **Presets & budget:** Switch between **4-stop route** and **10-stop route** in the header, adjust **Overall Slack** and **Minimum break duration**, and filter Overture candidates by category, leg, or name.
+- **Quick reference:** Click **Help** in the header anytime to open the optional **Planner controls** modal (visual reference for Breaks, Deliveries, and **Fit Route**).
+- **Rationale:** See **[Design decisions](docs/DESIGN_DECISIONS.md)** for why Replace and Skip keep stop order fixed, how the finish target drives break slack, and what refreshed OSRM routing does and does not model.
 
-- **From this repo or source ZIP:** open the files under `public/examples/`.
-- **From the live app:** open `/examples/<filename>` on the live demo origin and save the JSON (or use **Download 10-Stop JSON** in the header for [`public/examples/campbell-10-delivery-route.json`](public/examples/campbell-10-delivery-route.json)).
+### Limits and caveats
 
-| Sample route | Repo / ZIP file | Stops | Slack / Min Stop | What to click & what to look for |
+- **Desktop recommended:** Built for split-screen desktop/laptop viewports (`1280×720+`).
+- **No live traffic:** Drive times are OSRM road estimates. Presets and bundled JSON imports use offline cached routes (`0` routing calls); **Skip** and **Replace** query live OSRM only for affected legs and roll back atomically on failure without substituting straight-line distance. Basemap tiles still require internet.
+- **Overall finish target only:** **Fits budget** checks overall schedule slack against the planned finish; per-stop appointment windows are not modeled.
+- **Unconfirmed venue details:** Restroom access, live daily hours, parking difficulty, and queue length are unverified in Overture Places.
+- **Single active edit:** Only one dispatch edit is active at a time (a new **Skip** or **Replace** supersedes the prior one).
+
+---
+
+## Sample routes (offline JSON import)
+
+To try additional Campbell / West San Jose scenarios offline (`0` OSRM calls), download any bundled JSON below, open **Route files → Import Route JSON** in the header, and select the file. You can also download the default 10-stop loop directly from **Route files → Download 10-Stop JSON**.
+
+| Sample route | Repo / ZIP file | Stops | Overall Slack / Minimum break duration | What to look for |
 | --- | --- | :---: | :---: | --- |
-| **Easy choice** | [`public/examples/campbell-8-stop-easy-choice.json`](public/examples/campbell-8-stop-easy-choice.json) | 8 | `15 min` / `8 min` | With **All** selected, `21 Fits budget` appear. Filter **Coffee** and compare **Starbucks** (Leg 8) or **Living Room Coffee Craft** (Leg 5) against **Capital One Café** (Leg 1): on-corridor stops leave `14–15 min` vs `10 min` on Leg 1. |
-| **Stop now or later** | [`public/examples/campbell-10-stop-now-or-later.json`](public/examples/campbell-10-stop-now-or-later.json) | 10 | `12 min` / `8 min` | Filter **Quick Food** and compare **Lori's Diner** (Leg 1) against **Manresa Bread** (Leg 7); also compare **Coffee** (**Academic Coffee** Leg 1 vs **Orchard Valley Coffee** Leg 7). **Lori's Diner** sits `<400 m` crow-flies from Leg 1 yet adds `+5 min` driving (`7m 5s` · **Tight**), while waiting for **Manresa Bread** on Leg 7 leaves `12 min` (**Fits budget**). |
-| **No good fit** | [`public/examples/campbell-12-stop-no-good-fit.json`](public/examples/campbell-12-stop-no-good-fit.json) | 12 | `11 min` / `10 min` | Keep **All** selected. **0 Fits budget** across all 17 candidates (closest is **Happi House Restaurants** on Leg 9 at `9m 25s`, below the `10 min` minimum), and the app honestly shows **No break fits your current time budget**. |
+| **Easy choice** | [`campbell-8-stop-easy-choice.json`](public/examples/campbell-8-stop-easy-choice.json) | 8 | `15 min` / `8 min` | `21 Fits budget` under **All**. Filter **Coffee** to compare on-corridor stops (**Starbucks** Leg 8 or **Living Room Coffee Craft** Leg 5 at `14–15 min` left) against **Capital One Café** (Leg 1, `10 min` left). |
+| **Stop now or later** | [`campbell-10-stop-now-or-later.json`](public/examples/campbell-10-stop-now-or-later.json) | 10 | `12 min` / `8 min` | Filter **Quick Food** and compare **Lori's Diner** (Leg 1, under `400 m` crow-flies yet `+5 min` driving, `7m 5s` **Tight**) against waiting for **Manresa Bread** (Leg 7, `12 min` **Fits budget**). |
+| **No good fit** | [`campbell-12-stop-no-good-fit.json`](public/examples/campbell-12-stop-no-good-fit.json) | 12 | `11 min` / `10 min` | Keep **All** selected: `0 Fits budget` across all 17 candidates (closest is **Happi House Restaurants** on Leg 9 at `9m 25s`), and the app states **No break fits your current time budget**. |
+| **10-Stop Public Landmark Loop** | [`campbell-10-delivery-route.json`](public/examples/campbell-10-delivery-route.json) | 10 | `15 min` / `8 min` | Reproduces the built-in **10-stop route** from the offline cache with zero OSRM calls (also available via **Route files → Download 10-Stop JSON**). |
+
+From the hosted app, each file is also served at `/examples/<filename>` on `https://routebreak.vercel.app`. **Import Route JSON** supports only these bundled Campbell / West San Jose example routes.
 
 ---
 
-## Limits and caveats
-
-- **Desktop is recommended:** Built for laptop/desktop split-screen workflows (`1280×720+`).
-- **Drive times are estimates without live traffic:** Built-in presets and bundled JSON imports use cached OSRM road times (`0` live routing calls); **Skip** and **Replace** query live OSRM only for the affected legs and roll back atomically on failure without substituting straight-line distance. Basemap tiles still require internet.
-- **Overall finish target only:** **Fits budget** checks overall schedule slack against the planned finish—individual delivery appointment windows are not modeled.
-- **Unconfirmed venue details:** Restroom access is unconfirmed in Overture Places, as are live daily opening hours, parking difficulty, and queue length.
-- **Scope:** Only one live dispatch edit is active at a time (a new **Skip** or **Replace** supersedes the previous one). **Import Route JSON** supports only the bundled Campbell / West San Jose example routes.
-
-### Data attribution
-
-- **Places:** [Overture Maps Foundation](https://overturemaps.org/) Places (`release 2026-11-18.0`, v2.0.0 schema, Campbell / West San Jose extract in [`data/overture_places_campbell.geojson`](data/overture_places_campbell.geojson)) — multi-licensed under [`CDLA-Permissive-2.0`](licenses/CDLA-PERMISSIVE-2.0.txt) (Overture, Meta, Microsoft, BrightQuery, DAC, Uberall), [`Apache-2.0`](licenses/APACHE-2.0.txt) (Foursquare, © Foursquare Labs, Inc.), and `CC0-1.0` (AllThePlaces).
-- **Routing & Basemap:** [OSRM](https://project-osrm.org/) on [OpenStreetMap](https://www.openstreetmap.org/copyright) (`ODbL-1.0`) road data; [OpenFreeMap](https://openfreemap.org/) Liberty tiles (with CARTO Positron fallback) rendered in [MapLibre GL JS](https://maplibre.org/).
-- **Full notices & license texts:** See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
-
----
-
-## Run locally
+## Run locally & developer guide
 
 Tested with **Node.js `v22.23.4`** (`npm 10.9.9`). **No API keys or environment variables are required.**
-
-1. Unzip the source archive (or clone the repo) and open the project folder.
-2. Install dependencies and start the dev server:
 
 ```bash
 npm ci
 npm run dev
 ```
 
-3. Visit [http://localhost:3000](http://localhost:3000).
+Then open [http://localhost:3000](http://localhost:3000). For architecture, tests, production builds, Overture DuckDB extraction, OSRM cache regeneration, and deployment notes, see the **[Developer Guide](docs/DEVELOPMENT.md)**.
 
-For architecture, unit tests, production builds, Overture DuckDB extraction, OSRM cache regeneration, and Vercel deployment instructions, see the **[Developer Guide](docs/DEVELOPMENT.md)**.
+### Data attribution
+
+- **Places:** [Overture Maps Foundation](https://overturemaps.org/) Places (`release 2026-11-18.0`, v2.0.0 schema, Campbell / West San Jose extract in [`data/overture_places_campbell.geojson`](data/overture_places_campbell.geojson)) — multi-licensed under [`CDLA-Permissive-2.0`](licenses/CDLA-PERMISSIVE-2.0.txt) (Overture, Meta, Microsoft, BrightQuery, DAC, Uberall), [`Apache-2.0`](licenses/APACHE-2.0.txt) (Foursquare, © Foursquare Labs, Inc.), and `CC0-1.0` (AllThePlaces).
+- **Routing & Basemap:** [OSRM](https://project-osrm.org/) on [OpenStreetMap](https://www.openstreetmap.org/copyright) (`ODbL-1.0`) road data; [OpenFreeMap](https://openfreemap.org/) Liberty tiles (with CARTO Positron fallback) rendered in [MapLibre GL JS](https://maplibre.org/).
+- **Full notices & license texts:** [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
