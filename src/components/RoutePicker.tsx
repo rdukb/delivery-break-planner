@@ -71,7 +71,7 @@ export function RoutePicker({ presets, lastChoice, onChoose }: RoutePickerProps)
           Routebreak
         </h1>
         <p className="mt-3 text-center text-base text-slate-600 sm:text-lg">
-          Find a break that fits before your route ends.
+          Choose a route and find a break that fits before you finish.
         </p>
         <div className="mt-5 grid auto-rows-fr gap-3 sm:mt-7 sm:grid-cols-2 sm:gap-5">
           {CHOICES.map(({ id, color }) => {
@@ -115,7 +115,7 @@ export function RoutePicker({ presets, lastChoice, onChoose }: RoutePickerProps)
                           </span>
                         </>
                       ) : (
-                        "Plan your first break in three steps."
+                        "Follow the map and see how a route change can make room for a break."
                       )}
                     </span>
                   </span>

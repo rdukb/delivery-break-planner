@@ -65,9 +65,14 @@ describe("Bundled sample route JSONs (8-stop, 10-stop, 12-stop)", () => {
       })
     );
     const buttons = html.match(/<button\b.*?<\/button>/gs) ?? [];
-    expect(html).toContain("Find a break that fits before your route ends.");
+    expect(html).toContain(
+      "Choose a route and find a break that fits before you finish."
+    );
     expect(buttons).toHaveLength(4);
     expect(buttons[0]).toContain("Guided Demo");
+    expect(buttons[0]).toContain(
+      "Follow the map and see how a route change can make room for a break."
+    );
     for (const [index, stops, minutes] of [[1, 10, 40], [2, 8, 25], [3, 12, 32]]) {
       expect(buttons[index]).toContain(`${stops}-stop route`);
       expect(buttons[index]).toContain("Campbell / West San Jose");
