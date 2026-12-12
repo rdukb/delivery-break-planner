@@ -48,4 +48,4 @@ Rajesh made the product decisions and owns testing and release approval.
 - **Antigravity** implemented the initial interface and helped refine it and fix bugs.
 - **Codex (Astra)** built the route picker, added cached routes for a limited set of delivery changes, and updated regression tests and documentation.
 
-**ChatGPT, Gemini and Claude** also gave feedback on an earlier README. Those reviews covered the document only and did not validate the final app. Claude also proposed early interface changes.
+ChatGPT, Gemini, and Claude gave feedback on earlier README-led walkthroughs. Those runs did not validate the final release. Claude also proposed early interface changes.
