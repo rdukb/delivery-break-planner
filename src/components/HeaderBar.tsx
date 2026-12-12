@@ -3,16 +3,22 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRightLeft,
   CheckCircle2,
   ChevronDown,
   Clock,
   Coffee,
+  Compass,
   Download,
+  Eye,
   FileCheck2,
   FolderOpen,
+  HelpCircle,
   Info,
   Play,
+  Plus,
   Route,
+  SkipForward,
   Upload,
   X,
 } from "lucide-react";
@@ -78,9 +84,12 @@ export function HeaderBar({
   const routeFilesTriggerRef = useRef<HTMLButtonElement | null>(null);
   const dataDetailsRef = useRef<HTMLDivElement | null>(null);
   const dataDetailsTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const helpRef = useRef<HTMLDivElement | null>(null);
+  const helpTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const helpCloseButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const [openPopover, setOpenPopover] = useState<
-    "none" | "route-files" | "data-details"
+    "none" | "route-files" | "data-details" | "help"
   >("none");
 
   const baselineMins = Math.round(baselineTotalDurationSec / 60);
@@ -91,6 +100,15 @@ export function HeaderBar({
       : activeDispatchEdit?.kind === "skip"
         ? activeDispatchEdit.skipDeltaSec
         : 0;
+
+  // Move keyboard focus into the Quick Help panel when opened
+  useEffect(() => {
+    if (openPopover !== "help") return;
+    const raf = requestAnimationFrame(() => {
+      helpCloseButtonRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [openPopover]);
 
   useEffect(() => {
     if (openPopover === "none") return;
@@ -111,25 +129,36 @@ export function HeaderBar({
         !dataDetailsRef.current.contains(target)
       ) {
         setOpenPopover("none");
+      } else if (
+        openPopover === "help" &&
+        helpRef.current &&
+        target &&
+        !helpRef.current.contains(target)
+      ) {
+        setOpenPopover("none");
       }
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
       const trigger =
         openPopover === "route-files"
           ? routeFilesTriggerRef.current
-          : dataDetailsTriggerRef.current;
+          : openPopover === "help"
+            ? helpTriggerRef.current
+            : dataDetailsTriggerRef.current;
       setOpenPopover("none");
       requestAnimationFrame(() => trigger?.focus());
     };
 
     document.addEventListener("mousedown", handlePointerDown);
-    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => {
       document.removeEventListener("mousedown", handlePointerDown);
-      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keydown", handleKeyDown, { capture: true });
     };
   }, [openPopover]);
 
@@ -649,6 +678,146 @@ export function HeaderBar({
                     </dd>
                   </div>
                 </dl>
+              </div>
+            )}
+          </div>
+
+          {/* Quick Help Reference Panel (never shown on launch; does not modify route, break, settings, or tour) */}
+          <div ref={helpRef} className="relative">
+            <button
+              ref={helpTriggerRef}
+              type="button"
+              data-testid="quick-help-button"
+              aria-haspopup="dialog"
+              aria-expanded={openPopover === "help"}
+              aria-controls={openPopover === "help" ? "quick-help-panel" : undefined}
+              onClick={() =>
+                setOpenPopover((prev) => (prev === "help" ? "none" : "help"))
+              }
+              className={`inline-flex shrink-0 whitespace-nowrap items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold shadow-2xs transition-colors ${
+                openPopover === "help"
+                  ? "border-slate-400 bg-slate-100 text-slate-950"
+                  : "border-slate-300 bg-white text-slate-800 hover:bg-slate-100 hover:border-slate-400"
+              }`}
+            >
+              <HelpCircle
+                className="h-3 w-3 text-slate-600"
+                aria-hidden="true"
+              />
+              <span>Help</span>
+            </button>
+
+            {openPopover === "help" && (
+              <div
+                id="quick-help-panel"
+                role="dialog"
+                aria-labelledby="quick-help-heading"
+                data-testid="quick-help-panel"
+                className="absolute right-0 top-full z-30 mt-1 w-80 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 bg-white p-3.5 text-left shadow-xl space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                  <h2
+                    id="quick-help-heading"
+                    className="text-xs font-bold text-slate-900"
+                  >
+                    How to use the map
+                  </h2>
+                  <button
+                    ref={helpCloseButtonRef}
+                    type="button"
+                    data-testid="quick-help-close"
+                    onClick={() => {
+                      setOpenPopover("none");
+                      requestAnimationFrame(() =>
+                        helpTriggerRef.current?.focus()
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-800 shadow-2xs hover:bg-slate-100 hover:border-slate-400 transition-colors"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                    Close
+                  </button>
+                </div>
+
+                <ul className="space-y-2.5 text-[11px] leading-snug text-slate-600">
+                  <li className="flex items-start gap-2.5">
+                    <span
+                      className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-700"
+                      aria-hidden="true"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </span>
+                    <div>
+                      <p className="font-semibold text-slate-900">
+                        Add or change a break
+                      </p>
+                      <p className="mt-0.5">
+                        Click{" "}
+                        <span className="inline-flex items-center gap-0.5 font-semibold text-slate-800">
+                          <Eye className="inline h-3 w-3" aria-hidden="true" />
+                          Preview
+                        </span>{" "}
+                        on a candidate, then click{" "}
+                        <strong className="font-semibold text-slate-800">
+                          Add Break
+                        </strong>
+                        . The route can have one break at a time; adding another
+                        replaces the current one.
+                      </p>
+                    </div>
+                  </li>
+
+                  <li className="flex items-start gap-2.5">
+                    <span
+                      className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-700"
+                      aria-hidden="true"
+                    >
+                      <ArrowRightLeft className="h-3.5 w-3.5" />
+                    </span>
+                    <div>
+                      <p className="font-semibold text-slate-900">
+                        Skip or replace a delivery
+                      </p>
+                      <p className="mt-0.5">
+                        Select a numbered map pin or its itinerary row, then
+                        choose{" "}
+                        <span className="inline-flex items-center gap-0.5 font-semibold text-slate-800">
+                          <SkipForward
+                            className="inline h-3 w-3"
+                            aria-hidden="true"
+                          />
+                          Skip
+                        </span>{" "}
+                        or{" "}
+                        <strong className="font-semibold text-slate-800">
+                          Replace
+                        </strong>
+                        . The remaining deliveries stay in order.
+                      </p>
+                    </div>
+                  </li>
+
+                  <li className="flex items-start gap-2.5">
+                    <span
+                      className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-700"
+                      aria-hidden="true"
+                    >
+                      <Compass className="h-3.5 w-3.5" />
+                    </span>
+                    <div>
+                      <p className="font-semibold text-slate-900">
+                        See the whole route
+                      </p>
+                      <p className="mt-0.5">
+                        Use{" "}
+                        <strong className="font-semibold text-slate-800">
+                          Fit Route
+                        </strong>{" "}
+                        if part of the route is off screen.
+                      </p>
+                    </div>
+                  </li>
+                </ul>
               </div>
             )}
           </div>

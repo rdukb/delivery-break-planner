@@ -146,6 +146,7 @@ interface MeasuredOverlay {
   target: BoxRect;
   anchor: BoxRect;
   escapeBar: BoxRect | null;
+  helpPanel: BoxRect | null;
   focusedRow: BoxRect | null;
   vw: number;
   vh: number;
@@ -195,6 +196,9 @@ export function DemoSpotlightOverlay({
         const escapeBar = readRect(
           document.querySelector('[data-testid="sample-guide-prompt"]')
         );
+        const helpPanel = readRect(
+          document.querySelector('[data-testid="quick-help-panel"]')
+        );
 
         let focusedRow: BoxRect | null = null;
         if (
@@ -221,11 +225,12 @@ export function DemoSpotlightOverlay({
             rectsEqual(prev.target, target) &&
             rectsEqual(prev.anchor, anchor) &&
             rectsEqual(prev.escapeBar, escapeBar) &&
+            rectsEqual(prev.helpPanel, helpPanel) &&
             rectsEqual(prev.focusedRow, focusedRow)
           ) {
             return prev;
           }
-          return { target, anchor, escapeBar, focusedRow, vw, vh };
+          return { target, anchor, escapeBar, helpPanel, focusedRow, vw, vh };
         });
 
         const ch = calloutRef.current?.getBoundingClientRect().height;
@@ -251,7 +256,7 @@ export function DemoSpotlightOverlay({
   }
 
   const spec = TARGET_SPECS[activeTarget];
-  const { target, anchor, escapeBar, focusedRow, vw, vh } = measured;
+  const { target, anchor, escapeBar, helpPanel, focusedRow, vw, vh } = measured;
 
   const targetCx = target.left + target.width / 2;
   const targetCy = target.top + target.height / 2;
@@ -391,6 +396,16 @@ export function DemoSpotlightOverlay({
                 width={escapeBar.width}
                 height={escapeBar.height}
                 rx={0}
+                fill="black"
+              />
+            )}
+            {helpPanel && (
+              <rect
+                x={helpPanel.left}
+                y={helpPanel.top}
+                width={helpPanel.width}
+                height={helpPanel.height}
+                rx={12}
                 fill="black"
               />
             )}
