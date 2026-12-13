@@ -36,6 +36,24 @@
   white-space: nowrap !important;
 }
 
+/* When Details leaves less than the filters and a full card, let the
+   filters scroll away with the results instead of nesting a tiny scroller. */
+.break-search-with-details {
+  container: break-search / size;
+  /* Keep room for one standard card if another panel also opens. */
+  min-height: 13rem;
+  overflow-y: auto;
+  scroll-padding-block: 1rem;
+}
+
+@container break-search (height < 25rem) {
+  .break-results {
+    flex: none;
+    height: auto;
+    overflow: visible;
+  }
+}
+
 /* Crisp custom scrollbars for decision rail */
 .rail-scroll {
   scrollbar-width: thin;

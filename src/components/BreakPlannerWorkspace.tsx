@@ -1197,7 +1197,9 @@ function PlannerSession({
 
           <section
             aria-labelledby="find-break-title"
-            className="m-2 flex flex-1 flex-col rounded-lg border border-slate-300 bg-white"
+            className={`m-2 flex flex-1 flex-col rounded-lg border border-slate-300 bg-white ${
+              isBreakdownExpanded ? "break-search-with-details rail-scroll" : ""
+            }`}
           >
             <div className="flex flex-wrap items-center justify-between gap-x-2 px-2.5 py-2">
               <h2 id="find-break-title" className="text-sm font-bold text-slate-900">
@@ -1357,13 +1359,13 @@ function PlannerSession({
               </div>
             </search>
 
-            {/* Single Dedicated Candidate List Scroll Container */}
+            {/* On short screens with Details open, the whole search group scrolls. */}
             <div
               data-testid="candidate-list-scroll"
               role="region"
               aria-label="Break results"
               tabIndex={0}
-              className="rail-scroll h-0 min-h-24 flex-auto overflow-y-auto rounded-b-lg bg-slate-50/60 px-2.5 py-2.5 pb-6 space-y-2.5 focus-visible:-outline-offset-2"
+              className="break-results rail-scroll h-0 min-h-24 flex-auto overflow-y-auto rounded-b-lg bg-slate-50/60 px-2.5 py-2.5 pb-6 space-y-2.5 focus-visible:-outline-offset-2"
             >
               {candidates.length === 0 ? (
                 <div className="rounded-lg border border-dashed border-slate-300 bg-white px-4 py-8 text-center">
