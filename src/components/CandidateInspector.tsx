@@ -19,13 +19,14 @@ import { extractSourceDatasets } from "@/lib/overture";
 import { formatPrimaryCategory } from "@/lib/categories";
 import { formatAddedDrive } from "@/lib/evaluator";
 import { formatBreakTimeLeftShortCell } from "@/lib/timeFormatting";
-import { FitStatusLabel } from "@/components/CandidateCard";
+import { FitStatusLabel, ReplaceBreakLabel } from "@/components/CandidateCard";
 
 interface CandidateInspectorProps {
   candidate: EvaluatedCandidate;
   activePreviewLegIndex: LegIndex;
   minStopSec: number;
   isAdded: boolean;
+  activeBreakLabel: string | null;
   checkingLiveLegKey?: string | null;
   onCheckLiveLeg?: (placeId: string, legIndex: LegIndex) => void;
   onSelectLegToPreview: (legIndex: LegIndex) => void;
@@ -39,6 +40,7 @@ export function CandidateInspector({
   activePreviewLegIndex,
   minStopSec,
   isAdded,
+  activeBreakLabel,
   checkingLiveLegKey,
   onCheckLiveLeg,
   onSelectLegToPreview,
@@ -48,6 +50,10 @@ export function CandidateInspector({
 }: CandidateInspectorProps) {
   const [copiedId, setCopiedId] = useState(false);
   const { place, allLegs } = candidate;
+  const bestLeg = allLegs.reduce<typeof allLegs[number] | null>((best, leg) => {
+    if (!leg.routeAvailable || leg.addedDriveSec === null) return best;
+    return leg.addedDriveSec < (best?.addedDriveSec ?? Infinity) ? leg : best;
+  }, null);
   const activeLegOption =
     allLegs.find((l) => l.legIndex === activePreviewLegIndex) ??
     candidate.selectedLeg;
@@ -132,7 +138,7 @@ export function CandidateInspector({
         {/* Cross-Leg Comparison Mini-Table */}
         <div>
           <h3 className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-            Cross-Leg Insertion Comparison
+            Compare legs · {minStopSec / 60} min minimum
           </h3>
           <div className="overflow-hidden rounded-md border border-slate-200">
             <table className="w-full border-collapse text-left text-[11px]">
@@ -160,7 +166,7 @@ export function CandidateInspector({
                 {allLegs.map((legOpt) => {
                   const isSelected = legOpt.legIndex === activeLegOption.legIndex;
                   const isBest =
-                    legOpt.legIndex === candidate.selectedLeg.legIndex;
+                    legOpt.legIndex === bestLeg?.legIndex;
                   const stopLeftCell = formatBreakTimeLeftShortCell(
                     legOpt.timeLeftSec,
                     minStopSec
@@ -238,7 +244,7 @@ export function CandidateInspector({
                             Check cache
                           </button>
                         ) : (
-                          <FitStatusLabel status={legOpt.status} compact />
+                          <FitStatusLabel status={legOpt.status} availableSec={legOpt.timeLeftSec} minStopSec={minStopSec} compact />
                         )}
                       </td>
                     </tr>
@@ -367,6 +373,9 @@ export function CandidateInspector({
           ) : (
             <button
               type="button"
+              aria-label={activeBreakLabel
+                ? `Replace break at ${activeBreakLabel} with ${place.name} on ${activeLegOption.legLabel}`
+                : undefined}
               disabled={!activeLegOption.routeAvailable}
               onClick={() =>
                 onAddBreakOnLeg(candidate, activeLegOption.legIndex)
@@ -374,7 +383,9 @@ export function CandidateInspector({
               className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-900 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white shadow-xs hover:bg-slate-800 disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              Add on Leg {activeLegOption.legIndex}
+              {activeBreakLabel
+                ? <ReplaceBreakLabel current={activeBreakLabel} />
+                : `Add on Leg ${activeLegOption.legIndex}`}
             </button>
           )}
         </div>

@@ -351,13 +351,13 @@ describe("Cross-leg selection & fit classification", () => {
   it("produces an actionable, boundary-safe active-break warning when constraints tighten below min stop time", () => {
     // 552s = 9m 12s against 10m (600s) minimum (within 60s of cutoff -> exact min & sec)
     expect(getActiveBreakWarning("tight", 552, 10 * 60)).toBe(
-      "9 min 12 sec available (10 min minimum)"
+      "9 min 12 sec available (10 min minimum) · 48 sec short"
     );
     expect(getActiveBreakWarning("tight", 180, 10 * 60)).toBe(
-      "3 min available (10 min minimum)"
+      "3 min available (10 min minimum) · 7 min short"
     );
     expect(getActiveBreakWarning("tight", 30, 8 * 60)).toBe(
-      "30 sec available (8 min minimum)"
+      "30 sec available (8 min minimum) · 7 min 30 sec short"
     );
     expect(getActiveBreakWarning("fits", 720, 10 * 60)).toBeNull();
     expect(getActiveBreakWarning("over_budget", -180, 10 * 60)).toBe(

@@ -414,7 +414,7 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
         safewayEval!.timeLeftSec,
         SAMPLE_SCENARIO_CONFIG.minStopMin * 60
       )
-    ).toBe("9 min 37 sec available (10 min minimum)");
+    ).toBe("9 min 37 sec available (10 min minimum) · 23 sec short");
 
     const safewayBreak = {
       placeId: safeway.place.id,
@@ -617,7 +617,8 @@ describe("Workspace UI state invariants (Fix 1 & Fix 2)", () => {
       "over_budget",
       "route_unavailable",
     ] as const) {
-      const meta = getFitBadgeClasses(status);
+      const meta = getFitBadgeClasses(status, 51, 600);
+      if (status === "tight") expect(meta.label).toBe("Too short");
       expect(meta.className).not.toMatch(/border|rounded-full|hover:|cursor-pointer/);
     }
 

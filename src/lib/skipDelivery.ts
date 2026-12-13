@@ -55,6 +55,21 @@ export type ActiveDispatchEdit =
   | ({ kind: "replace" } & ActiveDeliveryReplacement)
   | ActiveDeliverySkip;
 
+// Retain the original leg index and both dispatch codes on a bridge.
+export function legReference(
+  index: LegIndex,
+  edit?: ActiveDispatchEdit | null
+): string {
+  if (edit?.kind === "skip" && edit.bridgedLegIndex === index) {
+    return bridgeLabel(index, edit.prevStop, edit.nextStop);
+  }
+  return `Leg ${index}`;
+}
+
+function bridgeLabel(index: LegIndex, from: FixedStop, to: FixedStop) {
+  return `Leg ${index} (bridged ${from.code}→${to.code})`;
+}
+
 export type SkipDeliveryResult =
   | {
       ok: true;
@@ -209,7 +224,7 @@ export async function executeSkipDelivery(params: {
     Math.round((newBridgedDurationSec - oldAdjacentDurationSec) * 10) / 10;
 
   const bridgedShortLabel = `${prevStop.shortName} → ${nextStop.shortName}`;
-  const bridgedLegLabel = `Bridged ${prevStop.code}→${nextStop.code}: ${bridgedShortLabel}`;
+  const bridgedLegLabel = `${bridgeLabel(legKIndex, prevStop, nextStop)}: ${bridgedShortLabel}`;
 
   return {
     ok: true,

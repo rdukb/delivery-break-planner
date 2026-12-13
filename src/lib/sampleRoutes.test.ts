@@ -136,6 +136,7 @@ describe("Bundled sample route JSONs (8-stop, 10-stop, 12-stop)", () => {
       baselineLegs: cache.baselineLegs,
       candidates,
       addedBreak,
+      activeBreakLabel: "Shell on Leg 9",
       addedBreakCoordinates: shell.place.coordinates,
       minStopMin: 8,
       selectedCandidateId: null,
@@ -156,7 +157,16 @@ describe("Bundled sample route JSONs (8-stop, 10-stop, 12-stop)", () => {
       createElement(RouteMap, { ...props, previewBreak: addedBreak })
     );
     expect(preview).not.toContain('aria-label="Active break"');
-    expect(preview).toContain("Add Break");
+    expect(preview).not.toContain("map-preview-add-break");
+    const alternate = renderToStaticMarkup(
+      createElement(RouteMap, {
+        ...props,
+        previewBreak: { ...addedBreak, placeId: "other", placeName: "Safeway" },
+      })
+    );
+    expect(alternate).toContain("Replace break");
+    expect(alternate).toContain("Current: Shell on Leg 9");
+    expect(alternate).not.toContain("Add Break");
     expect(preview).toContain("Dismiss");
   });
 

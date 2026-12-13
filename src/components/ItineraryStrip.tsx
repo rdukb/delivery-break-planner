@@ -20,11 +20,12 @@ import {
   buildItineraryTimeline,
   formatAddedDrive,
   formatMinutes,
+  formatDurationDetailed,
   getActiveBreakWarning,
 } from "@/lib/evaluator";
-import { formatBreakTimeLeftCompact } from "@/lib/timeFormatting";
-import { formatSignedMinutes } from "@/lib/replaceDelivery";
-import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
+import { belowMinimumLabel, formatBreakTimeLeftCompact } from "@/lib/timeFormatting";
+import { budgetSummary, timeForDetourAndBreak } from "@/lib/workspaceUi";
+import { legReference, type ActiveDispatchEdit } from "@/lib/skipDelivery";
 import type { StopActivationSource } from "@/lib/stopSelection";
 
 interface ItineraryStripProps {
@@ -137,17 +138,12 @@ export function ItineraryStrip({
     }
   }, [isCompact, highlightedKey, demoHighlightStopIndex]);
 
-  const effectiveSlackMins = Math.round(effectiveSlackSec / 60);
   const editDeltaSec =
     activeDispatchEdit?.kind === "replace"
       ? activeDispatchEdit.replacementDeltaSec
       : activeDispatchEdit?.kind === "skip"
         ? activeDispatchEdit.skipDeltaSec
         : 0;
-  const signedDeltaShort = activeDispatchEdit
-    ? formatSignedMinutes(editDeltaSec).replace(" min", "m")
-    : "";
-
   const addedWarning = addedBreak
     ? getActiveBreakWarning(
         addedBreak.fitStatus,
@@ -200,7 +196,7 @@ export function ItineraryStrip({
         </div>
       </div>
 
-      {/* Single-Line Finish-Target Slack Summary Bar (collapsed by default; ONLY Revert/Undo button) */}
+      {/* Finish-target summary (collapsed by default; ONLY Revert/Undo button) */}
       {activeDispatchEdit && (
         <div
           role="status"
@@ -213,18 +209,11 @@ export function ItineraryStrip({
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-            <span className="tabular-nums font-semibold truncate">
-              Finish target: {originalSlackMin}m budget →{" "}
-              <strong>
-                {effectiveSlackSec <= 0
-                  ? "0m left"
-                  : `${effectiveSlackMins}m left`}
-              </strong>{" "}
-              <span className="font-normal opacity-85">
-                {activeDispatchEdit.kind === "replace"
-                  ? `(${signedDeltaShort} drive on Leg ${activeDispatchEdit.changedLegIndices[0]} & ${activeDispatchEdit.changedLegIndices[1]})`
-                  : `(${signedDeltaShort} drive; Stop ${activeDispatchEdit.skippedStop.code} skipped, ${activeDispatchEdit.prevStop.code}→${activeDispatchEdit.nextStop.code} cached)`}
-              </span>
+            <span className="tabular-nums font-semibold">
+              {activeDispatchEdit.kind === "skip"
+                ? `Stop ${activeDispatchEdit.skippedStop.code} skipped`
+                : `Stop ${activeDispatchEdit.originalStop.code} replaced`} ·{" "}
+              {budgetSummary(originalSlackMin, effectiveSlackSec)}
             </span>
             <div className="flex items-center gap-1.5 shrink-0">
               <button
@@ -279,16 +268,12 @@ export function ItineraryStrip({
                     : `Skip impact (Stop ${activeDispatchEdit.skippedStop.code} skipped; ${activeDispatchEdit.prevStop.code}→${activeDispatchEdit.nextStop.code} cached):`}
                 </span>
                 <span className="font-semibold">
-                  {formatSignedMinutes(editDeltaSec)} driving
+                  {formatDurationDetailed(Math.abs(editDeltaSec))} {editDeltaSec < 0 ? "saved" : "extra driving"}
                 </span>
               </div>
               <div className="flex items-center justify-between font-bold">
-                <span>Time budget left:</span>
-                <span>
-                  {effectiveSlackSec <= 0
-                    ? "0 min left vs. original finish target"
-                    : `${effectiveSlackMins} min`}
-                </span>
+                <span>After edit</span>
+                <span>{timeForDetourAndBreak(effectiveSlackSec)}</span>
               </div>
             </div>
           )}
@@ -365,17 +350,14 @@ export function ItineraryStrip({
                   {addedBreak.fitStatus === "over_budget"
                     ? "Added · Over"
                     : addedBreak.fitStatus === "tight"
-                      ? "Added · Tight"
+                      ? `Added · ${belowMinimumLabel(addedBreak.timeLeftSec, minStopMin * 60)}`
                       : "Added"}
                 </span>
                 <span className="font-semibold">{addedBreak.placeName}</span>
                 <span className="opacity-80">
                   {" "}
                   (
-                  {activeDispatchEdit?.kind === "skip" &&
-                  addedBreak.legIndex === activeDispatchEdit.bridgedLegIndex
-                    ? `Bridged ${activeDispatchEdit.prevStop.code}→${activeDispatchEdit.nextStop.code}`
-                    : `Leg ${addedBreak.legIndex}`}{" "}
+                  {legReference(addedBreak.legIndex, activeDispatchEdit)}{" "}
                   ·{" "}
                   {addedWarning
                     ? addedWarning
@@ -407,7 +389,7 @@ export function ItineraryStrip({
                   <span className="font-semibold">{previewBreak.placeName}</span>
                   <span className="opacity-80">
                     {" "}
-                    (Leg {previewBreak.legIndex} ·{" "}
+                    ({legReference(previewBreak.legIndex, activeDispatchEdit)} ·{" "}
                     {formatAddedDrive(previewBreak.addedDriveSec)} drive ·{" "}
                     {formatBreakTimeLeftCompact(
                       previewBreak.timeLeftSec,
@@ -675,7 +657,7 @@ export function ItineraryStrip({
               ? isAddedOver
                 ? "Added · Over"
                 : isAddedTight
-                  ? "Added · Tight"
+                  ? `Added · ${belowMinimumLabel(item.selection.timeLeftSec, minStopMin * 60)}`
                   : "Added"
               : "Preview";
 
@@ -699,10 +681,7 @@ export function ItineraryStrip({
                         {item.selection.placeName}
                       </div>
                       <div className="text-[10px] opacity-80 tabular-nums">
-                        {activeDispatchEdit?.kind === "skip" &&
-                        item.leg.legIndex === activeDispatchEdit.bridgedLegIndex
-                          ? `On Bridged ${activeDispatchEdit.prevStop.code}→${activeDispatchEdit.nextStop.code}`
-                          : `On Leg ${item.leg.legIndex}`}{" "}
+                        On {legReference(item.leg.legIndex, activeDispatchEdit)}{" "}
                         · {formatAddedDrive(item.selection.addedDriveSec)} drive
                         {!itemWarning &&
                           item.selection.timeLeftSec !== null &&

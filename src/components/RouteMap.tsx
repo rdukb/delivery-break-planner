@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { ReplaceBreakLabel } from "@/components/CandidateCard";
 import { createPortal } from "react-dom";
 import maplibregl from "maplibre-gl";
 import { createRouteMap } from "@/lib/mapInitialization";
@@ -28,6 +29,7 @@ import type {
 } from "@/types/planner";
 import { formatAddedDrive, getActiveBreakWarning } from "@/lib/evaluator";
 import {
+  belowMinimumLabel,
   formatBreakConstraintWarning,
   formatBreakTimeLeftCompact,
 } from "@/lib/timeFormatting";
@@ -37,7 +39,7 @@ import {
   type ProposedReplacementPreview,
   type ProposedSkipPreview,
 } from "@/lib/workspaceUi";
-import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
+import { legReference, type ActiveDispatchEdit } from "@/lib/skipDelivery";
 import {
   getPopupInitialFocusSelector,
   getStopActionEligibility,
@@ -123,6 +125,7 @@ interface RouteMapProps {
   addedBreak: BreakInsertionSelection | null;
   addedBreakCoordinates?: LngLat | null;
   recheckNote?: string | null;
+  activeBreakLabel: string | null;
   replacedStopIndex?: number | null;
   skippedStopIndex?: number | null;
   liveRecalcLegIndices?: readonly LegIndex[] | null;
@@ -175,6 +178,7 @@ export function RouteMap({
   addedBreak,
   addedBreakCoordinates = null,
   recheckNote,
+  activeBreakLabel,
   replacedStopIndex,
   skippedStopIndex,
   liveRecalcLegIndices,
@@ -1278,7 +1282,7 @@ export function RouteMap({
           c.place.id === addedBreak?.placeId,
         color: fitStatusColor(c.fitStatus),
         summary: c.selectedLeg.routeAvailable
-          ? `Leg ${c.selectedLeg.legIndex} · ${formatAddedDrive(
+          ? `${legReference(c.selectedLeg.legIndex, activeDispatchEdit)} · ${formatAddedDrive(
               c.addedDriveSec
             )} drive · ${formatBreakTimeLeftCompact(
               c.timeLeftSec,
@@ -1346,12 +1350,15 @@ export function RouteMap({
     previewBreak,
     addedBreak,
     addedBreakCoordinates,
+    activeDispatchEdit,
     liveRecalcLegIndices,
     minStopMin,
     selectedCandidateId,
     mapReady,
   ]);
 
+  const previewIsActive = previewBreak && addedBreak &&
+    previewBreak.placeId === addedBreak.placeId && previewBreak.legIndex === addedBreak.legIndex;
   const previewTimeLeftCompact =
     previewBreak?.timeLeftSec !== null && previewBreak?.timeLeftSec !== undefined
       ? formatBreakTimeLeftCompact(previewBreak.timeLeftSec, minStopMin * 60)
@@ -1489,7 +1496,7 @@ export function RouteMap({
                 )}
                 <span className="mx-1.5 text-slate-300">·</span>
                 <span className="text-slate-600">
-                  Leg {previewBreak.legIndex}
+                  {legReference(previewBreak.legIndex, activeDispatchEdit)}
                 </span>
               </div>
               {previewWarning && (
@@ -1505,25 +1512,29 @@ export function RouteMap({
               )}
             </div>
             <div className="flex items-center gap-1.5 ml-auto">
-              <button
-                type="button"
-                data-testid="map-preview-add-break"
-                data-demo-next={
-                  guidedDemo?.targetControl === "safeway_add"
-                    ? "safeway_add"
-                    : undefined
-                }
-                disabled={!previewBreak.geometry}
-                onClick={onAddPreviewBreak}
-                className={`inline-flex items-center gap-1 rounded-md border border-emerald-700 bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 hover:border-emerald-800 disabled:opacity-40 transition-colors ${
-                  guidedDemo?.targetControl === "safeway_add"
-                    ? "demo-next-ring"
-                    : ""
-                }`}
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Add Break
-              </button>
+              {!previewIsActive && (
+                <button
+                  type="button"
+                  data-testid="map-preview-add-break"
+                  data-demo-next={
+                    guidedDemo?.targetControl === "safeway_add"
+                      ? "safeway_add"
+                      : undefined
+                  }
+                  disabled={!previewBreak.geometry}
+                  onClick={onAddPreviewBreak}
+                  className={`inline-flex items-center gap-1 rounded-md border border-emerald-700 bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white shadow-xs hover:bg-emerald-800 hover:border-emerald-800 disabled:opacity-40 transition-colors ${
+                    guidedDemo?.targetControl === "safeway_add"
+                      ? "demo-next-ring"
+                      : ""
+                  }`}
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {activeBreakLabel
+                    ? <ReplaceBreakLabel current={activeBreakLabel} />
+                    : "Add Break"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onDismissPreview}
@@ -1572,7 +1583,7 @@ export function RouteMap({
           const badgeText = isOver
             ? "Break Added · Over Budget"
             : isTight
-              ? "Break Added · Tight"
+              ? `Break Added · ${belowMinimumLabel(addedBreak.timeLeftSec, minStopMin * 60)}`
               : isUnavailable
                 ? "Break Added · Route Unavailable"
                 : "Break Added";
@@ -1604,7 +1615,7 @@ export function RouteMap({
                   <strong className="font-bold">{addedBreak.placeName}</strong>
                   <span className="mx-1.5 opacity-50">·</span>
                   <span className="tabular-nums">
-                    Leg {addedBreak.legIndex} (
+                    {legReference(addedBreak.legIndex, activeDispatchEdit)} (
                     {formatAddedDrive(addedBreak.addedDriveSec)} drive
                     {addedTimeLeftCompact ? ` · ${addedTimeLeftCompact}` : ""})
                   </span>
@@ -1701,7 +1712,7 @@ export function RouteMap({
             </span>
             <span className="inline-flex items-center gap-1 text-slate-700">
               <span className="h-2.5 w-2.5 rounded-full bg-amber-500 border border-white shadow-2xs" aria-hidden="true" />
-              Tight
+              Below minimum
             </span>
             <span className="inline-flex items-center gap-1 text-slate-700">
               <span className="h-2.5 w-2.5 rounded-full bg-slate-400 border border-white shadow-2xs" aria-hidden="true" />

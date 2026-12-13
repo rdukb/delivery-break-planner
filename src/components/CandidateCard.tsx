@@ -4,7 +4,6 @@ import React from "react";
 import {
   AlertTriangle,
   Car,
-  Check,
   CheckCircle2,
   Clock,
   Eye,
@@ -24,11 +23,16 @@ import type {
 import { formatPrimaryCategory } from "@/lib/categories";
 import { formatAddedDrive } from "@/lib/evaluator";
 import {
+  belowMinimumLabel,
   formatBreakConstraintWarning,
   formatBreakTimeLeftValue,
 } from "@/lib/timeFormatting";
 
-export function getFitBadgeClasses(status: FitStatus): {
+export function getFitBadgeClasses(
+  status: FitStatus,
+  availableSec: number | null,
+  minStopSec: number
+): {
   label: string;
   className: string;
 } {
@@ -40,7 +44,7 @@ export function getFitBadgeClasses(status: FitStatus): {
       };
     case "tight":
       return {
-        label: "Tight",
+        label: belowMinimumLabel(availableSec, minStopSec),
         className: "text-amber-900",
       };
     case "over_budget":
@@ -58,12 +62,16 @@ export function getFitBadgeClasses(status: FitStatus): {
 
 export function FitStatusLabel({
   status,
+  availableSec,
+  minStopSec,
   compact = false,
 }: {
   status: FitStatus;
+  availableSec: number | null;
+  minStopSec: number;
   compact?: boolean;
 }) {
-  const meta = getFitBadgeClasses(status);
+  const meta = getFitBadgeClasses(status, availableSec, minStopSec);
   const iconClass = compact ? "h-3 w-3 shrink-0" : "h-3.5 w-3.5 shrink-0";
 
   return (
@@ -88,12 +96,22 @@ export function FitStatusLabel({
   );
 }
 
+export function ReplaceBreakLabel({ current }: { current: string }) {
+  return (
+    <span>
+      Replace break
+      <span className="block text-[10px] font-normal">Current: {current}</span>
+    </span>
+  );
+}
+
 interface CandidateCardProps {
   candidate: EvaluatedCandidate;
   legFilter: LegFilter;
   minStopSec: number;
   isPreviewed: boolean;
   isAdded: boolean;
+  activeBreakLabel: string | null;
   demoHighlightAction?: "preview" | "add" | null;
   isDimmedForDemo?: boolean;
   checkingLiveLegKey?: string | null;
@@ -109,6 +127,7 @@ export function CandidateCard({
   minStopSec,
   isPreviewed,
   isAdded,
+  activeBreakLabel,
   demoHighlightAction = null,
   isDimmedForDemo = false,
   checkingLiveLegKey,
@@ -196,7 +215,7 @@ export function CandidateCard({
           </div>
         </button>
 
-        <FitStatusLabel status={fitStatus} />
+        <FitStatusLabel status={fitStatus} availableSec={timeLeftSec} minStopSec={minStopSec} />
       </div>
 
       {/* Insertion Leg Line */}
@@ -357,19 +376,18 @@ export function CandidateCard({
             }
             disabled={!routeAvailable}
             onClick={() => onAddBreak(candidate)}
-            aria-label={`Add ${place.name} as break on Leg ${selectedLeg.legIndex}`}
+            aria-label={activeBreakLabel
+              ? `Replace break at ${activeBreakLabel} with ${place.name} on ${selectedLeg.legLabel}`
+              : `Add ${place.name} as break on ${selectedLeg.legLabel}`
+            }
             className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold shadow-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed ${
               demoHighlightAction === "add"
                 ? "demo-next-ring border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800"
                 : "border-slate-900 bg-slate-900 text-white hover:bg-slate-800"
             }`}
           >
-            {isAdded ? (
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            Add Break
+            <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {activeBreakLabel ? <ReplaceBreakLabel current={activeBreakLabel} /> : "Add Break"}
           </button>
         )}
       </div>

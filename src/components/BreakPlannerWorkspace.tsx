@@ -20,7 +20,7 @@ import {
   cachedEditIssue,
 } from "@/lib/cachedRouting";
 import { evaluateAllCandidates } from "@/lib/evaluator";
-import { formatBreakTimeLeftValue } from "@/lib/timeFormatting";
+import { belowMinimumLabel } from "@/lib/timeFormatting";
 import { NEED_SHORT_LABELS } from "@/lib/categories";
 import {
   DEFAULT_REPLACEMENT_STOP_INDEX,
@@ -34,6 +34,7 @@ import {
   DEFAULT_SKIP_STOP_INDEX,
   buildEffectiveRouteWithSkip,
   executeSkipDelivery,
+  legReference,
   type ActiveDispatchEdit,
 } from "@/lib/skipDelivery";
 import {
@@ -44,6 +45,9 @@ import {
   deriveProposedSkipPreview,
   findSampleSafewayCandidate,
   formatCurrentEditSummary,
+  breakRecheck,
+  budgetSummary,
+  removalAnnouncement,
   getDefaultBreakdownExpanded,
   getDefaultItineraryCompact,
   type GuidedDemoStage,
@@ -205,9 +209,12 @@ function PlannerSession({
   const [dispatchEditError, setDispatchEditError] = useState<string | null>(
     null
   );
-  const [preEditBreakTimeLeftSec, setPreEditBreakTimeLeftSec] = useState<
-    number | null
-  >(null);
+  const [preEditBreak, setPreEditBreak] = useState<{
+    placeId: string;
+    timeLeftSec: number;
+    slackMin: number;
+    minStopMin: number;
+  } | null>(null);
   // Remember original added/preview targets if Skip re-anchors them from legK+1 to bridged legK,
   // so 0-network Undo restores the exact original break & preview legs cleanly.
   const [preEditAddedTarget, setPreEditAddedTarget] = useState<{
@@ -402,16 +409,19 @@ function PlannerSession({
   const fitCounts = useMemo(() => {
     let fits = 0;
     let tight = 0;
+    let tooShort = 0;
     let overBudget = 0;
     let unavailable = 0;
     for (const c of candidates) {
       if (c.fitStatus === "fits") fits++;
-      else if (c.fitStatus === "tight") tight++;
-      else if (c.fitStatus === "over_budget") overBudget++;
+      else if (c.fitStatus === "tight") {
+        if (belowMinimumLabel(c.timeLeftSec, minStopMin * 60) === "Tight") tight++;
+        else tooShort++;
+      } else if (c.fitStatus === "over_budget") overBudget++;
       else unavailable++;
     }
-    return { fits, tight, overBudget, unavailable };
-  }, [candidates]);
+    return { fits, tight, tooShort, overBudget, unavailable };
+  }, [candidates, minStopMin]);
 
   const previewCandidate = useMemo(() => {
     if (!previewTarget) return null;
@@ -446,33 +456,23 @@ function PlannerSession({
     return candidate?.place.coordinates ?? null;
   }, [addedTarget, allEvaluatedUnfiltered]);
 
-  // Contextual recheck note shown on the added break banner after Replace or Skip updates slack
-  const activeBreakRecheckNote = useMemo(() => {
-    if (
-      !activeDispatchEdit ||
-      !addedBreak ||
-      preEditBreakTimeLeftSec === null ||
-      addedBreak.timeLeftSec === null
-    ) {
-      return null;
-    }
-    const minStopSec = minStopMin * 60;
-    const beforeLabel = formatBreakTimeLeftValue(
-      preEditBreakTimeLeftSec,
-      minStopSec
-    );
-    const afterLabel = formatBreakTimeLeftValue(
-      addedBreak.timeLeftSec,
-      minStopSec
-    );
-    const verdict =
-      addedBreak.fitStatus === "fits"
-        ? "Now Fits budget"
-        : addedBreak.fitStatus === "tight"
-          ? "Now Tight"
-          : "Now Over Budget";
-    return `Break rechecked vs. original finish target: ${beforeLabel} → ${afterLabel} (${verdict})`;
-  }, [activeDispatchEdit, addedBreak, preEditBreakTimeLeftSec, minStopMin]);
+  // Compare only the same break under the same settings, even if a skip
+  // moves it to a bridge. A new budget or minimum is a different comparison.
+  const currentBreak = addedBreak && addedBreak.timeLeftSec !== null
+    ? { placeId: addedBreak.placeId, timeLeftSec: addedBreak.timeLeftSec, slackMin, minStopMin }
+    : null;
+  const preEditBreakTimeLeftSec =
+    preEditBreak && preEditBreak.placeId === addedBreak?.placeId &&
+    preEditBreak.slackMin === slackMin && preEditBreak.minStopMin === minStopMin
+      ? preEditBreak.timeLeftSec
+      : null;
+  const activeBreakRecheckNote =
+    activeDispatchEdit && currentBreak && preEditBreakTimeLeftSec !== null
+      ? breakRecheck(preEditBreakTimeLeftSec, currentBreak.timeLeftSec, minStopMin * 60)
+      : null;
+  const activeBreakLabel = addedBreak
+    ? `${addedBreak.placeName} on ${legReference(addedBreak.legIndex, activeDispatchEdit)}`
+    : null;
 
   const handleSelectDeliveryStop = useCallback(
     (stopIndex: number, source: StopActivationSource = "pointer") => {
@@ -643,8 +643,6 @@ function PlannerSession({
     setDispatchEditError(null);
     setCandidateCheckError(null);
 
-    const currentBreakSecBefore = addedBreak?.timeLeftSec ?? null;
-
     try {
       const data = await executeReplaceDelivery({
         ...editInputs,
@@ -672,7 +670,7 @@ function PlannerSession({
         setPreviewTarget(baselinePreviewTarget);
       }
       setActiveDispatchEdit({ kind: "replace", ...data.replacement });
-      setPreEditBreakTimeLeftSec(currentBreakSecBefore);
+      setPreEditBreak(currentBreak);
       setPreEditAddedTarget(baselineAddedTarget);
       setActiveDispatchPanel("none");
       setStopSelection(closeSelectedStop());
@@ -713,7 +711,6 @@ function PlannerSession({
     setDispatchEditError(null);
     setCandidateCheckError(null);
 
-    const currentBreakSecBefore = addedBreak?.timeLeftSec ?? null;
     const legKPlus1 = targetStopIndex + 1;
     try {
       const data = await executeSkipDelivery({ ...editInputs, stopIndex: targetStopIndex });
@@ -724,7 +721,7 @@ function PlannerSession({
       }
 
       const skipResult = data.skip;
-      setPreEditBreakTimeLeftSec(currentBreakSecBefore);
+      setPreEditBreak(currentBreak);
       setPreEditAddedTarget(baselineAddedTarget);
       setPreEditPreviewTarget(baselinePreviewTarget);
 
@@ -801,7 +798,7 @@ function PlannerSession({
     }
 
     setActiveDispatchEdit(null);
-    setPreEditBreakTimeLeftSec(null);
+    setPreEditBreak(null);
     setPreEditAddedTarget(null);
     setPreEditPreviewTarget(null);
     setIsBreakdownExpanded(getDefaultBreakdownExpanded());
@@ -905,7 +902,7 @@ function PlannerSession({
     const legOpt = candidate.allLegs.find((l) => l.legIndex === legIndex);
     if (!legOpt || !legOpt.routeAvailable) return;
     setAddedTarget({ placeId: candidate.place.id, legIndex });
-    setPreEditBreakTimeLeftSec(null);
+    setPreEditBreak(null);
     setPreEditAddedTarget(null);
     setPreviewTarget(null);
     setPreEditPreviewTarget(null);
@@ -922,18 +919,20 @@ function PlannerSession({
       setDemoStage("ch2_skip_and_undo");
     }
     setAnnouncement(
-      `Added ${candidate.place.name} as a break on ${legOpt.legLabel}. Fixed delivery stop order unchanged.`
+      activeBreakLabel
+        ? `Replaced the break at ${activeBreakLabel} with ${candidate.place.name} on ${legOpt.legLabel}.`
+        : `Added ${candidate.place.name} as a break on ${legOpt.legLabel}. Fixed delivery stop order unchanged.`
     );
   };
 
   const handleRemoveAddedBreak = () => {
     if (addedBreak) {
       setAnnouncement(
-        `Removed break ${addedBreak.placeName}. Route restored to baseline.`
+        removalAnnouncement(addedBreak.placeName, activeDispatchEdit, activeDeliveryStopCount)
       );
     }
     setAddedTarget(null);
-    setPreEditBreakTimeLeftSec(null);
+    setPreEditBreak(null);
     setPreEditAddedTarget(null);
   };
 
@@ -1309,7 +1308,7 @@ function PlannerSession({
 
               {/* Compact Fit Summary Strip + Overall-Budget Scope Clarification */}
               <div className="space-y-1 pt-0.5">
-                <div className="flex items-center justify-between text-[11px] text-slate-600 tabular-nums">
+                <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-600 tabular-nums">
                   <span role="status" className="font-medium">
                     {candidates.length} Overture{" "}
                     {candidates.length === 1 ? "place" : "places"}
@@ -1320,6 +1319,9 @@ function PlannerSession({
                     </span>
                     <span className="font-semibold text-amber-700">
                       {fitCounts.tight} Tight
+                    </span>
+                    <span className="font-semibold text-amber-800">
+                      {fitCounts.tooShort} Too short
                     </span>
                     <span className="font-semibold text-rose-700">
                       {fitCounts.overBudget} Over
@@ -1340,8 +1342,8 @@ function PlannerSession({
                     <strong className="font-semibold text-slate-600">
                       Fits budget
                     </strong>{" "}
-                    checks your extra time budget only—per-stop delivery
-                    appointment windows are not modeled.
+                    means at least {minStopMin} min after the detour. Tight is up to
+                    1 min short. Only the overall finish target is checked.
                   </span>
                 </p>
               </div>
@@ -1390,21 +1392,19 @@ function PlannerSession({
                           className="h-3.5 w-3.5 shrink-0 text-amber-600"
                           aria-hidden="true"
                         />
-                        <span>No break fits your current time budget</span>
+                        <span>
+                          {fitCounts.unavailable === candidates.length
+                            ? "No cached detours match these filters"
+                            : `No matching break meets your ${minStopMin} min minimum`}
+                        </span>
                       </div>
                       <p className="text-[11px] leading-snug text-amber-900">
-                        None of the {candidates.length} displayed options leave at
-                        least{" "}
-                        <strong className="font-semibold">
-                          {minStopMin} min
-                        </strong>{" "}
-                        on-site within your{" "}
-                        <strong className="font-semibold">
-                          {Math.max(0, Math.round(effectiveSlackSec / 60))} min
-                        </strong>{" "}
-                        extra time budget. Rather than recommending a least-bad
-                        stop, adjust your extra time budget or minimum break—or
-                        skip a cancelled delivery to free up time.
+                        {activeDispatchEdit
+                          ? budgetSummary(slackMin, effectiveSlackSec)
+                          : `${slackMin} min extra time budget for the detour and break`}.
+                        {fitCounts.unavailable === candidates.length
+                          ? " Try another leg or change your filters."
+                          : " Adjust the budget, minimum break or filters."}
                       </p>
                     </div>
                   )}
@@ -1412,7 +1412,8 @@ function PlannerSession({
                   {candidates.map((candidate) => {
                     const isPreviewed =
                       previewCandidate?.place.id === candidate.place.id;
-                    const isAdded = addedBreak?.placeId === candidate.place.id;
+                    const isAdded = addedBreak?.placeId === candidate.place.id &&
+                      addedBreak.legIndex === candidate.selectedLeg.legIndex;
                     const isDemoSafeway =
                       sampleSafewayPlaceId !== null &&
                       candidate.place.id === sampleSafewayPlaceId;
@@ -1430,6 +1431,7 @@ function PlannerSession({
                         minStopSec={minStopMin * 60}
                         isPreviewed={isPreviewed}
                         isAdded={isAdded}
+                        activeBreakLabel={activeBreakLabel}
                         demoHighlightAction={demoHighlightAction}
                         isDimmedForDemo={isDimmedForDemo}
                         onCheckLiveLeg={
@@ -1456,7 +1458,8 @@ function PlannerSession({
               candidate={previewCandidate}
               activePreviewLegIndex={previewBreak.legIndex}
               minStopSec={minStopMin * 60}
-              isAdded={addedBreak?.placeId === previewCandidate.place.id}
+              isAdded={addedBreak?.placeId === previewCandidate.place.id && addedBreak.legIndex === previewBreak.legIndex}
+              activeBreakLabel={activeBreakLabel}
               onCheckLiveLeg={
                 activeDispatchEdit ? handleCheckCandidateLeg : undefined
               }
@@ -1484,6 +1487,7 @@ function PlannerSession({
           addedBreak={addedBreak}
           addedBreakCoordinates={addedBreakCoordinates}
           recheckNote={activeBreakRecheckNote}
+          activeBreakLabel={activeBreakLabel}
           replacedStopIndex={
             activeDispatchEdit?.kind === "replace"
               ? activeDispatchEdit.replacedStopIndex

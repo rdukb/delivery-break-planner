@@ -37,14 +37,14 @@ const BREAK_CONTROLS: readonly ControlReferenceItem[] = [
   {
     label: "Add Break",
     description:
-      "Commit the break to your itinerary and check remaining stop time against your budget.",
+      "Add the break on this leg. Tight is up to 1 minute below Minimum break. Too short means a larger shortfall.",
     icon: <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
     badgeClassName: "border border-slate-900 bg-slate-900 text-white shadow-xs",
   },
   {
     label: "Remove",
     description:
-      "Clear the current break and return to the baseline delivery route.",
+      "Remove only the break. Skipped or replaced deliveries stay changed.",
     icon: <Trash2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
     badgeClassName:
       "border border-rose-300 bg-white text-rose-700 shadow-2xs",
@@ -274,8 +274,8 @@ export function PlannerControlsModal({
               Breaks
             </h2>
             <p className="mt-0.5 text-xs text-slate-600">
-              The route holds one break at a time — adding a different break
-              replaces the current one.
+              The route holds one break. Replace break switches from the named
+              break to your new selection, even if filters hide the original.
             </p>
           </div>
           <ul className="divide-y divide-slate-100">

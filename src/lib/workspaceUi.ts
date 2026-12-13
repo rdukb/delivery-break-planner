@@ -15,14 +15,15 @@ import {
   type ActiveDeliveryReplacement,
   type UncachedReplacementLandmark,
 } from "@/lib/replaceDelivery";
-import { classifyFitStatus } from "@/lib/evaluator";
+import { classifyFitStatus, formatDurationDetailed } from "@/lib/evaluator";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 import type { StopActionMode } from "@/lib/stopSelection";
 import {
   formatBreakTimeLeftValue,
   formatAvailableTimeLong,
+  formatOverrun,
+  belowMinimumLabel,
 } from "@/lib/timeFormatting";
-import { formatSignedMinutes } from "@/lib/replaceDelivery";
 
 export const PLANNER_DEFAULT_BUDGET = {
   slackMin: 12,
@@ -149,13 +150,45 @@ export function formatLongBreakTime(
   if (timeLeftSec <= 0) {
     const shortfall = Math.abs(timeLeftSec);
     if (shortfall === 0) return "0 sec";
-    if (shortfall < 60) {
-      return `over budget by ${Math.max(1, Math.round(shortfall))} sec`;
-    }
-    const mins = Math.round(shortfall / 60);
-    return `over budget by ${mins} ${mins === 1 ? "min" : "min"}`;
+    return `over budget by ${formatOverrun(shortfall)}`;
   }
   return formatAvailableTimeLong(timeLeftSec, minStopSec);
+}
+
+export function removalAnnouncement(
+  placeName: string,
+  edit: ActiveDispatchEdit | null,
+  deliveryCount: number
+) {
+  const summary = formatCurrentEditSummary(edit);
+  return `Removed the break at ${placeName}. ${deliveryCount} deliveries remain.${
+    summary ? ` Current edit: ${summary}.` : ""
+  }`;
+}
+
+export function breakRecheck(before: number, after: number, minimum: number) {
+  const status = classifyFitStatus(true, after, minimum);
+  let verdict = "Over budget";
+  if (status === "fits") {
+    verdict = before < minimum ? "Now fits budget" : "Still fits budget";
+  } else if (status === "tight") {
+    verdict = belowMinimumLabel(after, minimum);
+  }
+  return `${formatBreakTimeLeftValue(before, minimum)} → ${formatBreakTimeLeftValue(after, minimum)} (${verdict})`;
+}
+
+export function timeForDetourAndBreak(seconds: number) {
+  return seconds < 0
+    ? `${formatDurationDetailed(-seconds)} past finish target`
+    : `${formatDurationDetailed(seconds)} for detour + break`;
+}
+
+export function budgetSummary(budgetMin: number, effectiveSec: number) {
+  const driveDelta = budgetMin * 60 - effectiveSec;
+  const change = driveDelta === 0 ? "" : driveDelta < 0
+    ? ` + ${formatDurationDetailed(-driveDelta)} saved`
+    : ` − ${formatDurationDetailed(driveDelta)} extra driving`;
+  return `${budgetMin} min budget${change} = ${timeForDetourAndBreak(effectiveSec)}`;
 }
 
 export function formatGuidedCh2AfterSkipCopy(
@@ -164,7 +197,9 @@ export function formatGuidedCh2AfterSkipCopy(
   const minStopSec = SAMPLE_SCENARIO_CONFIG.minStopMin * 60;
   const status = classifyFitStatus(timeLeftSec !== null, timeLeftSec, minStopSec);
   const available = formatLongBreakTime(timeLeftSec, minStopSec);
-  const fit = status === "fits" ? " (Fits)" : status === "tight" ? " (Tight)" : "";
+  const fit = status === "fits"
+    ? " (Fits budget)"
+    : status === "tight" ? ` (${belowMinimumLabel(timeLeftSec, minStopSec)})` : "";
   return `Safeway now has ${available}${fit}. Click Undo to bring Stop 6 back.`;
 }
 
@@ -178,12 +213,12 @@ export function formatGuidedCh3AfterReplaceCopy(params: {
     params;
   const beforeLabel = formatLongBreakTime(beforeTimeLeftSec, minStopSec);
   const afterLabel = formatBreakTimeLeftValue(afterTimeLeftSec, minStopSec);
-  const deltaLabel = formatSignedMinutes(replacementDeltaSec);
-  return `${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName} changed driving by ${deltaLabel}. Safeway went from ${beforeLabel} to ${afterLabel}. Click Revert to restore Stop 5.`;
+  const deltaLabel = formatDurationDetailed(Math.abs(replacementDeltaSec));
+  return `${SAMPLE_SCENARIO_CONFIG.replaceLandmarkName} ${replacementDeltaSec < 0 ? "saves" : "adds"} ${deltaLabel} of driving. Safeway went from ${beforeLabel} to ${afterLabel} (${minStopSec / 60} min minimum). Click Revert to restore Stop 5.`;
 }
 
 export const GUIDED_DEMO_COMPLETE_COPY =
-  "Walkthrough complete. You added a tight break, freed time by skipping Stop 6, and saw how replacing Stop 5 with Campbell Park squeezed the same break — all without reordering deliveries." as const;
+  "Walkthrough complete. Skipping Stop 6 gave Safeway enough time for a 10-minute break. Replacing Stop 5 with Campbell Park left too little time. The delivery order stayed the same." as const;
 
 /**
  * Finds the cached Safeway at 1305 S Winchester Blvd (Leg 9) in the 10-stop route.
@@ -366,7 +401,7 @@ export function deriveGuidedDemoState(params: {
         stepId: "ch1_add_safeway",
         targetControl: "safeway_add",
         message: previewBreak.fitStatus === "tight"
-          ? `Safeway leaves ${availLabel} — short of your ${minStopMin}-min minimum (Tight). Click Add Break.`
+          ? `Safeway leaves ${availLabel} — short of your ${minStopMin}-min minimum (${belowMinimumLabel(previewBreak.timeLeftSec, minStopMin * 60)}). Click Add Break.`
           : `Safeway leaves ${availLabel}. Click Add Break.`,
         usesInlineCallout: true,
         isOffScript: false,
@@ -606,7 +641,7 @@ export function deriveGuidedDemoState(params: {
     ...chapterMeta,
     stepId: "ch3_select_stop5",
     targetControl: "stop5_select",
-    message: `Stop 6 is back (${availLabel}${addedBreak.fitStatus === "tight" ? ", Tight" : ""}). Select Stop 5 to try a replacement.`,
+    message: `Stop 6 is back (${availLabel}${addedBreak.fitStatus === "tight" ? `, ${belowMinimumLabel(addedBreak.timeLeftSec, minStopMin * 60)}` : ""}). Select Stop 5 to try a replacement.`,
     usesInlineCallout: true,
     isOffScript: false,
     isRoutingError: false,

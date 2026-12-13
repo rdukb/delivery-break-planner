@@ -309,11 +309,7 @@ export function formatAddedDrive(seconds: number | null): string {
   if (seconds === null || !Number.isFinite(seconds)) {
     return "Route unavailable";
   }
-  if (seconds < 30) {
-    return "+<1 min";
-  }
-  const mins = Math.round(seconds / 60);
-  return `+${mins} min`;
+  return `+${formatDurationDetailed(seconds)}`;
 }
 
 export function formatDurationDetailed(seconds: number | null): string {

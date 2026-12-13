@@ -67,12 +67,8 @@ export function formatBreakTimeLeftValue(
     if (shortfall === 0) {
       return "0s";
     }
-    if (shortfall < 60) {
-      const secs = Math.max(1, Math.round(shortfall));
-      return `Over by ${secs}s`;
-    }
-    const mins = Math.round(shortfall / 60);
-    return `Over by ${mins} min`;
+    const seconds = Math.max(1, Math.round(shortfall));
+    return `Over by ${seconds % 60 === 0 ? formatMinSecLong(seconds) : formatMinSecCompact(seconds)}`;
   }
 
   const seconds = availableSeconds(availableSec, minStopSec);
@@ -119,28 +115,23 @@ export function formatBreakTimeLeftShortCell(
   if (availableSec <= 0) {
     const shortfall = Math.abs(availableSec);
     if (shortfall === 0) return "0s";
-    if (shortfall < 60) {
-      return `-${Math.max(1, Math.round(shortfall))}s`;
-    }
-    return `-${Math.round(shortfall / 60)}m`;
+    return `-${formatMinSecCompact(Math.max(1, Math.round(shortfall)))}`;
   }
   return formatMinSecCompact(availableSeconds(availableSec, minStopSec));
 }
 
-/**
- * Single shared constraint warning copy for Tight, Over Budget, and Route Unavailable breaks.
- * Returns null for Fits.
- *
- * Examples (minStopSec = 600 / 10m):
- *  - Tight, 577s  -> "9 min 37 sec available (10 min minimum)"
- *  - Tight, 599s  -> "9 min 59 sec available (10 min minimum)"
- *  - Tight, 42s   -> "42 sec available (10 min minimum)"
- *  - Tight, 180s  -> "3 min available (10 min minimum)"
- *  - Over, -25s   -> "Over budget by 25 sec (10 min minimum)"
- *  - Over, -180s  -> "Over budget by 3 min (10 min minimum)"
- *  - Over, 0s     -> "Over budget · 0 sec available (10 min minimum)"
- *  - Fits, 600s   -> null
- */
+// A display distinction only. Both labels mean below the minimum and
+// retain the evaluator's "tight" status, order and routing behavior.
+export function belowMinimumLabel(availableSec: number | null, minStopSec: number) {
+  return availableSec !== null && minStopSec - availableSeconds(availableSec, minStopSec) <= 60
+    ? "Tight"
+    : "Too short";
+}
+
+export function formatOverrun(seconds: number) {
+  return formatMinSecLong(Math.max(1, Math.round(seconds)));
+}
+
 export function formatBreakConstraintWarning(
   fitStatus: FitStatus,
   availableSec: number | null,
@@ -157,8 +148,9 @@ export function formatBreakConstraintWarning(
   }
 
   if (fitStatus === "tight") {
-    const time = formatAvailableTimeLong(availableSec ?? 0, minStopSec);
-    return `${time} available (${minStopMin} min minimum)`;
+    const seconds = availableSeconds(availableSec ?? 0, minStopSec);
+    const shortfall = formatMinSecLong(minStopSec - seconds);
+    return `${formatMinSecLong(seconds)} available (${minStopMin} min minimum) · ${shortfall} short`;
   }
 
   // over_budget
@@ -166,10 +158,5 @@ export function formatBreakConstraintWarning(
   if (shortfall === 0) {
     return `Over budget · 0 sec available (${minStopMin} min minimum)`;
   }
-  if (shortfall < 60) {
-    const secs = Math.max(1, Math.round(shortfall));
-    return `Over budget by ${secs} sec (${minStopMin} min minimum)`;
-  }
-  const mins = Math.round(shortfall / 60);
-  return `Over budget by ${mins} min (${minStopMin} min minimum)`;
+  return `Over budget by ${formatOverrun(shortfall)} (${minStopMin} min minimum)`;
 }

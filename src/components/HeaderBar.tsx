@@ -11,7 +11,8 @@ import {
   X,
 } from "lucide-react";
 import { ROUTE_AREA } from "@/data/itinerary";
-import { formatSignedMinutes } from "@/lib/replaceDelivery";
+import { timeForDetourAndBreak } from "@/lib/workspaceUi";
+import { formatDurationDetailed } from "@/lib/evaluator";
 import type { ActiveDispatchEdit } from "@/lib/skipDelivery";
 import { PlannerControlsModal } from "@/components/PlannerControlsModal";
 
@@ -52,7 +53,6 @@ export function HeaderBar({
   const [isHelpModalOpen, setIsHelpModalOpen] = useState(false);
 
   const baselineMins = Math.round(baselineTotalDurationSec / 60);
-  const effectiveSlackMins = Math.round(effectiveSlackSec / 60);
   const editDeltaSec =
     activeDispatchEdit?.kind === "replace"
       ? activeDispatchEdit.replacementDeltaSec
@@ -210,9 +210,7 @@ export function HeaderBar({
                 }`}
               >
                 ·{" "}
-                {effectiveSlackSec <= 0
-                  ? "0m left"
-                  : `${effectiveSlackMins}m left`}
+                {timeForDetourAndBreak(effectiveSlackSec)}
               </span>
             )}
           </div>
@@ -294,7 +292,7 @@ export function HeaderBar({
                     editDeltaSec < 0 ? "text-emerald-700" : "text-indigo-700"
                   }`}
                 >
-                  ({formatSignedMinutes(editDeltaSec)})
+                  ({editDeltaSec < 0 ? "−" : "+"}{formatDurationDetailed(Math.abs(editDeltaSec))})
                 </span>
               )}
             </span>

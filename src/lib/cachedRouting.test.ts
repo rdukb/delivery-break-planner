@@ -17,10 +17,14 @@ import { cachedEditInputs, cachedEditIssue } from "@/lib/cachedRouting";
 import { loadAllRouteCaches, loadRouteCache } from "@/lib/routeCache";
 import {
   buildEffectiveRouteWithSkip,
+  legReference,
   type ActiveDeliverySkip,
 } from "@/lib/skipDelivery";
 import {
   findSampleSafewayCandidate,
+  removalAnnouncement,
+  breakRecheck,
+  budgetSummary,
   SAMPLE_SCENARIO_CONFIG as demo,
 } from "@/lib/workspaceUi";
 
@@ -138,6 +142,15 @@ describe("Cached routing API", () => {
     }
   });
 
+  it("separates the configured budget from driving changes and marks only true crossings", () => {
+    expect(budgetSummary(11, 714)).toBe("11 min budget + 54s saved = 11m 54s for detour + break");
+    expect(budgetSummary(12, 395)).toBe("12 min budget − 5m 25s extra driving = 6m 35s for detour + break");
+    expect(breakRecheck(599.9, 600, 600)).toContain("Now fits budget");
+    expect(breakRecheck(600, 601, 600)).toContain("Still fits budget");
+    expect(breakRecheck(51, 500, 600)).toContain("Too short");
+    expect(removalAnnouncement("Shell", null, 10)).toBe("Removed the break at Shell. 10 deliveries remain.");
+  });
+
   it("uses road legs and the original finish target for the same Safeway break through Revert", async () => {
     const cache = loadRouteCache(demo.presetId);
     const base = {
@@ -192,6 +205,8 @@ describe("Cached routing API", () => {
     const replacement: ActiveDeliveryReplacement = result.replacement;
     expect(replacement.liveCallsMade).toBe(0);
     expect(replacement.replacementStop.name).toBe("Campbell Park");
+    expect(removalAnnouncement("Safeway", { ...replacement, kind: "replace" }, 10))
+      .toContain("Stop 5 replaced with Campbell Park");
     expect(replacement.prevLegRoute.durationSec).toBe(389);
     expect(replacement.nextLegRoute.durationSec).toBe(247.3);
     for (const leg of [replacement.prevLegRoute, replacement.nextLegRoute]) {
@@ -314,6 +329,10 @@ describe("Cached routing API", () => {
       geometry: skip.bridgedLegRoute.geometry,
     }));
     expect([before.status, after.status]).toEqual(["fits", "fits"]);
+    expect(removalAnnouncement("Safeway", skip, 7)).toBe(
+      "Removed the break at Safeway. 7 deliveries remain. Current edit: Stop 2 skipped."
+    );
+    expect(breakRecheck(before.timeLeftSec!, after.timeLeftSec!, 480)).toContain("Still fits budget");
     expect(skip.recalculatedBreakRoutes).toEqual({});
     expect(after.geometry).toEqual(before.geometry);
     expect(after.detourDurationSec).toBe(before.detourDurationSec);
@@ -333,6 +352,9 @@ describe("Cached routing API", () => {
     const { before, after } = verifySkipAndUndo(twelveId, skip, placeId, 2);
     expect([before.status, after.status]).toEqual(["tight", "tight"]);
     expect(after.legIndex).toBe(1);
+    expect(legReference(after.legIndex, skip)).toBe("Leg 1 (bridged S→2)");
+    expect(after.legLabel).toBe(`${legReference(after.legIndex, skip)}: ${after.shortLegLabel}`);
+    expect(legReference(3, skip)).toBe("Leg 3");
     expect(after.geometry).toEqual(expected.geometry);
     expect(skip.bridgedLegRoute).toEqual(source.baselineLegs[0]);
     const detour = skip.recalculatedBreakRoutes[makeBreakLegKey(placeId, 1)];
