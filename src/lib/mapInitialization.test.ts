@@ -29,7 +29,7 @@ describe("map initialization", () => {
 
   it("drops a partial mount if the real canvas fails after a successful probe", () => {
     const { container, loseContext } = setup(true);
-    vi.mocked(maplibregl.Map).mockImplementationOnce(() => {
+    vi.mocked(maplibregl.Map).mockImplementationOnce(function () {
       throw new Error("Failed to initialize WebGL");
     });
     expect(createRouteMap(container, "style")).toBeNull();
@@ -40,10 +40,12 @@ describe("map initialization", () => {
   it("releases a constructed map if control setup fails", () => {
     const { container } = setup(true);
     const remove = vi.fn();
-    vi.mocked(maplibregl.Map).mockImplementationOnce(() => ({
-      addControl() { throw new Error("Control initialization failed"); },
-      remove,
-    } as unknown as maplibregl.Map));
+    vi.mocked(maplibregl.Map).mockImplementationOnce(function () {
+      return {
+        addControl() { throw new Error("Control initialization failed"); },
+        remove,
+      } as unknown as maplibregl.Map;
+    });
     expect(createRouteMap(container, "style")).toBeNull();
     expect(remove).toHaveBeenCalledOnce();
   });
