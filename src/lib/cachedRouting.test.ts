@@ -340,9 +340,48 @@ describe("Cached routing API", () => {
     await expectCacheMiss({ ...request, affectedBreaks: [{ placeId, legIndex: 2 }] });
   });
 
+  it("keeps distinct listings and suppresses only the two inaccurate venue IDs", () => {
+    const presets = loadAllRouteCaches();
+    for (const cache of Object.values(presets)) {
+      const ids = cache.candidates.map(({ place }) => place.id);
+      expect(ids).not.toContain("eccc9844-cbd0-4c10-930b-08e79c2af99e");
+      expect(ids).not.toContain("c946c990-9665-44e6-bed1-085012b365ab");
+      expect(cache.metadata.candidateCount).toBe(ids.length);
+    }
+    const ten = presets["campbell-10-now-or-later"];
+    const blooms = ten.candidates.filter(({ place }) => place.name === "Bloom Bagels");
+    expect(blooms.map(({ place }) => place.id)).toEqual(["2530fad6-5b7c-48cf-84b2-24d30eee66ee"]);
+    expect(presets[twelveId].candidates.some(({ place }) => place.name === "Bloom Bagels")).toBe(false);
+    expect(presets[twelveId].candidates.some(({ place }) =>
+      place.id === "d7de85c7-b9ca-4cb3-8cb8-5aeba7fc5025"
+    )).toBe(true);
+  });
+
+  it("keeps Holder's on Leg 5 below minimum through Skip Stop 3 and Undo", async () => {
+    const cache = loadRouteCache(twelveId);
+    const placeId = cache.candidates.find(({ place }) =>
+      place.name === "Holder's Country Inn" && place.addressFreeform === "1424 Saratoga Ave"
+    )!.place.id;
+    const response = await post({
+      action: "skip_delivery", presetId: twelveId, stopIndex: 3,
+      affectedBreaks: [{ placeId, legIndex: 5 }],
+    });
+    expect(response.status).toBe(200);
+    const { skip }: { skip: ActiveDeliverySkip } = await response.json();
+    expect(skip.bridgedLegRoute.durationSec).toBe(88);
+    expect(skip.skipDeltaSec).toBeCloseTo(-20.1);
+    const { before, after } = verifySkipAndUndo(twelveId, skip, placeId, 5);
+    expect(before.addedDriveSec).toBeCloseTo(136.3);
+    expect(after.addedDriveSec).toBe(before.addedDriveSec);
+    expect(after.geometry).toEqual(before.geometry);
+    expect(before.timeLeftSec).toBeCloseTo(523.7);
+    expect(after.timeLeftSec).toBeCloseTo(543.8);
+    expect([before.status, after.status]).toEqual(["tight", "tight"]);
+  });
+
   it("reanchors an affected break only with the exact ordered detour, including on-demand checks", async () => {
     const cache = loadRouteCache(twelveId);
-    const placeId = cache.candidates.find((c) => c.place.name === "Bloom Bagels")!.place.id;
+    const placeId = cache.candidates.find((c) => c.place.name === "Truezero")!.place.id;
     // The separate 10-stop route already runs from Start to Boynton. Match by ID, not chain name.
     const source = loadRouteCache("campbell-10-now-or-later");
     const expected = source.candidates.find((c) => c.place.id === placeId)!.legRoutes[1];

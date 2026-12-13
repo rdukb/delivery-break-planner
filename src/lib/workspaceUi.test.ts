@@ -718,7 +718,7 @@ describe("Candidate filter reset on route load vs. preservation across dispatch 
 
     const caches = loadAllRouteCaches();
 
-    // 12-stop No Good Fit: stale "Safeway" search hides all 17 candidates; reset restores all 17 (0 fits)
+    // 12-stop No Good Fit: stale "Safeway" search hides all 15 candidates; reset restores all 15 (0 fits)
     const raw12 = fs.readFileSync(
       path.join(EXAMPLES_DIR, "campbell-12-stop-no-good-fit.json"),
       "utf8"
@@ -749,7 +749,7 @@ describe("Candidate filter reset on route load vs. preservation across dispatch 
         ...reset,
       }
     );
-    expect(fresh12).toHaveLength(17);
+    expect(fresh12).toHaveLength(15);
     expect(fresh12.filter((c) => c.fitStatus === "fits")).toHaveLength(0);
 
     // 8-stop Easy Choice: stale Quick Food filter undercounts; reset restores all 21 Fits budget

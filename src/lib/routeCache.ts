@@ -6,6 +6,13 @@ import {
 } from "@/data/itinerary";
 import type { PresetId, RouteCachePayload } from "@/types/planner";
 
+// Suppress only the known bad listings in the bundled release. Keep the
+// original extract and never transfer a detour to a different location.
+const excludedPlaceIds = new Set([
+  "eccc9844-cbd0-4c10-930b-08e79c2af99e", // Western Bloom Bagels duplicate
+  "c946c990-9665-44e6-bed1-085012b365ab", // Stale Campbell Psycho Donuts
+]);
+
 const cacheByPreset = new Map<PresetId, RouteCachePayload>();
 
 export function loadRouteCache(
@@ -21,14 +28,17 @@ export function loadRouteCache(
   const raw = fs.readFileSync(cachePath, "utf8");
   const parsed = JSON.parse(raw) as RouteCachePayload;
 
+  const candidates = parsed.candidates.filter(({ place }) => !excludedPlaceIds.has(place.id));
   const enriched: RouteCachePayload = {
     ...parsed,
+    candidates,
     presetId: preset.id,
     presetName: parsed.presetName ?? preset.name,
     presetDescription: parsed.presetDescription ?? preset.description,
     bounds: parsed.bounds ?? OVERTURE_COVERAGE_BBOX,
     metadata: {
       ...parsed.metadata,
+      candidateCount: candidates.length,
       presetId: preset.id,
     },
   };
