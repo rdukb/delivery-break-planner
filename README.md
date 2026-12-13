@@ -36,7 +36,10 @@ Choose **Back to routes** to return to the **Guided Demo** tile or **Replay Demo
 ## Using the planner
 
 - Adjust **Extra time budget** to set the time available for both the detour and the break. Set **Minimum break** to the shortest useful stop. **Tight** means up to 1 minute short. **Too short** means a larger gap. A skip can free up driving time without changing the budget you set.
-- Filter by category or leg, or search by place name. Choose **Preview** to check the detour and remaining break time, then **Add Break** to include it in your itinerary. **Replace break** swaps out the named break even if filters hide it. **Remove** clears only the break and keeps delivery edits.
+- Filter by category or leg, or search by place name. Choose **Preview** to see the detour and remaining break time without changing your plan.
+- Choose **Compare legs** on the preview card to compare drive and break times for the same place. Select a leg to preview it. Close the dialog or press **Esc** to return to **Compare legs** with your preview, filters, results scroll position and any added break intact.
+- **Add Break** puts the previewed break on your itinerary. **Replace break** swaps out the named break even if filters hide it.
+- **Dismiss** clears only the preview and refits the map when available. **Remove** takes the added break off your itinerary and keeps any delivery edits.
 - When the map is available, use **Fit Route** to bring the delivery stops back into view. Open **Help** for a guide to the controls or **Data & routing** for sources and driving estimates. After a delivery change, this control reads **Cached OSRM**.
 - See [Design decisions](docs/DESIGN_DECISIONS.md) for how the finish target and delivery changes affect your available time.
 
