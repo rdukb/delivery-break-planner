@@ -13,7 +13,7 @@ import {
   makeBreakLegKey,
   type ActiveDeliveryReplacement,
 } from "@/lib/replaceDelivery";
-import { cachedEditInputs, cachedEditIssue } from "@/lib/cachedRouting";
+import { cachedEditInputs, cachedEditIssue, cachedEditProposal } from "@/lib/cachedRouting";
 import { loadAllRouteCaches, loadRouteCache } from "@/lib/routeCache";
 import {
   buildEffectiveRouteWithSkip,
@@ -266,6 +266,51 @@ describe("Cached routing API", () => {
     expect(cachedEditIssue(presets, inputs, 5, park)).toBeNull();
     const changed = cachedEditInputs(presets, presetId, [target("Shell", 6)]);
     expect(cachedEditIssue(presets, changed, 5, park)).toMatch(/detour/);
+  });
+
+  it("offers dismissal only when a preview alone blocks Skip, without dropping it from Apply", async () => {
+    const presets = loadAllRouteCaches();
+    const target = (name: string, legIndex: number) => ({
+      placeId: presets[twelveId].candidates.find((c) => c.place.name === name)!.place.id,
+      legIndex,
+    });
+    const happi = target("Happi House Restaurants", 9);
+    const ampm = target("ampm", 4);
+    const request = { action: "skip_delivery", presetId: twelveId, stopIndex: 3 };
+    for (const saved of [happi, null]) {
+      const blocked = cachedEditProposal(presets, twelveId, 3, saved, ampm);
+      expect(blocked.issue).toMatch(/detour/);
+      expect(blocked.canDismissPreview).toBe(true);
+      const breaks = saved ? [saved, ampm] : [ampm];
+      expect(blocked.inputs?.affectedBreaks).toMatchObject(breaks);
+      await expectCacheMiss({ ...request, affectedBreaks: breaks });
+
+      const ready = cachedEditProposal(presets, twelveId, 3, saved, null);
+      expect(ready.issue).toBeNull();
+      expect(ready.canDismissPreview).toBe(false);
+      expect(ready.inputs?.affectedBreaks).toMatchObject(saved ? [saved] : []);
+      const result = await post({ ...request, affectedBreaks: saved ? [saved] : [] });
+      expect(result.status).toBe(200);
+      if (saved) {
+        const { skip } = await result.json();
+        const { before, after } = verifySkipAndUndo(twelveId, skip, saved.placeId, 9);
+        expect(after.geometry).toEqual(before.geometry);
+        expect(after.addedDriveSec).toBe(before.addedDriveSec);
+        expect(after.timeLeftSec! - before.timeLeftSec!).toBeCloseTo(20.1);
+      }
+    }
+
+    const cached = cachedEditProposal(presets, twelveId, 3, happi, target("Truezero", 4));
+    expect(cached).toMatchObject({ issue: null, canDismissPreview: false });
+    for (const blocked of [
+      cachedEditProposal(presets, twelveId, 2, happi, ampm),
+      cachedEditProposal(presets, twelveId, 3, ampm, target("Holder's Country Inn", 4)),
+      cachedEditProposal(presets, twelveId, 7, happi, target("ampm", 7),
+        UNCACHED_REPLACEMENT_LANDMARKS[0].coordinates),
+    ]) {
+      expect(blocked.issue).toBeTruthy();
+      expect(blocked.canDismissPreview).toBe(false);
+    }
   });
 
   it("uses the exact Del Mar → Shell → Monroe detour when skipping Stop 9", async () => {

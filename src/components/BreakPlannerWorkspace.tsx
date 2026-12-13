@@ -16,8 +16,7 @@ import { RoutePicker, type StarterChoice } from "@/components/RoutePicker";
 import {
   CACHE_MISS,
   cachedCandidateLeg,
-  cachedEditInputs,
-  cachedEditIssue,
+  cachedEditProposal,
 } from "@/lib/cachedRouting";
 import { evaluateAllCandidates } from "@/lib/evaluator";
 import { belowMinimumLabel } from "@/lib/timeFormatting";
@@ -619,20 +618,20 @@ function PlannerSession({
       ? preEditPreviewTarget
       : previewTarget;
   const editStopIndex = proposedSkip?.skippedStopIndex ?? proposedReplacement?.targetStopIndex;
-  const editBreaks = [];
-  if (baselineAddedTarget) editBreaks.push(baselineAddedTarget);
-  if (baselinePreviewTarget && previewBreak) {
-    editBreaks.push({
-      placeId: baselinePreviewTarget.placeId,
-      legIndex: baselinePreviewTarget.overrideLegIndex ?? previewBreak.legIndex,
-    });
-  }
-  const editInputs = editStopIndex === undefined
-    ? null
-    : cachedEditInputs(presets, activePresetId, editBreaks);
-  const editIssue = editStopIndex === undefined
-    ? null
-    : cachedEditIssue(presets, editInputs, editStopIndex, proposedReplacement?.landmark.coordinates);
+  const previewForEdit = baselinePreviewTarget && previewBreak
+    ? {
+        placeId: baselinePreviewTarget.placeId,
+        legIndex: baselinePreviewTarget.overrideLegIndex ?? previewBreak.legIndex,
+      }
+    : null;
+  const { inputs: editInputs, issue: editIssue, canDismissPreview } = cachedEditProposal(
+    presets,
+    activePresetId,
+    editStopIndex,
+    baselineAddedTarget,
+    previewForEdit,
+    proposedReplacement?.landmark.coordinates
+  );
 
   const handleApplyReplacement = async (
     source: StopActivationSource = "pointer"
@@ -899,6 +898,12 @@ function PlannerSession({
   const handleDismissPreview = () => {
     setPreviewTarget(null);
     setPreEditPreviewTarget(null);
+    if (proposedSkip && canDismissPreview && previewBreak) {
+      // Keep the proposal and map position in place while Apply becomes available.
+      setStopPopupFocusRequestId((n) => n + 1);
+      setAnnouncement(`Dismissed the ${previewBreak.placeName} preview. Apply Skip is available.`);
+      return;
+    }
     setRouteFitRequestId((n) => n + 1);
   };
 
@@ -1040,6 +1045,7 @@ function PlannerSession({
       prevShortName: prevStop.shortName,
       nextShortName: nextStop.shortName,
       affectedBreakName,
+      dismissiblePreviewName: canDismissPreview && previewBreak ? previewBreak.placeName : null,
       activeBreakName: addedBreak?.placeName ?? null,
       activeBreakLegIndex: addedBreak?.legIndex ?? null,
       currentEditSummary: formatCurrentEditSummary(activeDispatchEdit),
@@ -1054,6 +1060,7 @@ function PlannerSession({
     activeDispatchEdit,
     isApplyingDispatchEdit,
     editIssue,
+    canDismissPreview,
     dispatchEditError,
   ]);
 

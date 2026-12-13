@@ -263,7 +263,10 @@ describe("Unified delivery stop selection & eligibility", () => {
       '[data-testid="stop-popup-apply-skip"]'
     );
 
-    expect(getPopupInitialFocusSelector("skip", lynhavenElig, true)).toBe(
+    expect(getPopupInitialFocusSelector("skip", lynhavenElig, "dismiss-preview")).toBe(
+      '[data-testid="stop-popup-dismiss-preview"]'
+    );
+    expect(getPopupInitialFocusSelector("skip", lynhavenElig, "cancel")).toBe(
       '[data-testid="stop-popup-cancel-skip"]'
     );
 

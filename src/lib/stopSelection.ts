@@ -112,11 +112,14 @@ export function cancelSkipInStopPopup(
 export function getPopupInitialFocusSelector(
   mode: StopActionMode,
   eligibility: SelectedStopEligibility | null,
-  skipUnavailable = false
+  skipAction: "apply" | "cancel" | "dismiss-preview" = "apply"
 ): string | null {
   if (!eligibility) return null;
   if (mode === "skip" && eligibility.canSkip) {
-    return skipUnavailable
+    if (skipAction === "dismiss-preview") {
+      return '[data-testid="stop-popup-dismiss-preview"]';
+    }
+    return skipAction === "cancel"
       ? '[data-testid="stop-popup-cancel-skip"]'
       : '[data-testid="stop-popup-apply-skip"]';
   }

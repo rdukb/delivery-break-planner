@@ -108,6 +108,7 @@ export interface StopPopupSkipConfirmState {
   readonly prevShortName: string;
   readonly nextShortName: string;
   readonly affectedBreakName: string | null;
+  readonly dismissiblePreviewName: string | null;
   readonly activeBreakName: string | null;
   readonly activeBreakLegIndex: LegIndex | null;
   readonly currentEditSummary: string | null;
@@ -934,7 +935,9 @@ export function RouteMap({
     const selector = getPopupInitialFocusSelector(
       selectedStopMode,
       eligibility,
-      Boolean(skipConfirmState?.error)
+      skipConfirmState?.dismissiblePreviewName
+        ? "dismiss-preview"
+        : skipConfirmState?.error ? "cancel" : "apply"
     );
     lastHandledFocusSeqRef.current = stopPopupFocusRequestId;
     if (!selector) return;
@@ -948,6 +951,7 @@ export function RouteMap({
     selectedStopIndex,
     selectedStopMode,
     skipConfirmState?.error,
+    skipConfirmState?.dismissiblePreviewName,
     stopPopupFocusRequestId,
     stops,
     activeDispatchEdit,
@@ -1889,7 +1893,22 @@ export function RouteMap({
                         className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-600"
                         aria-hidden="true"
                       />
-                      <span>{skipConfirmState.error}</span>
+                      {skipConfirmState.dismissiblePreviewName ? (
+                        <div>
+                          <p>The preview detour isn’t cached for this skip.</p>
+                          <button
+                            type="button"
+                            data-testid="stop-popup-dismiss-preview"
+                            disabled={skipConfirmState.isLoading}
+                            onClick={onDismissPreview}
+                            className="mt-1 rounded border border-rose-300 bg-white px-2 py-1 font-semibold text-rose-900 hover:bg-rose-100"
+                          >
+                            Dismiss {skipConfirmState.dismissiblePreviewName} preview
+                          </button>
+                        </div>
+                      ) : (
+                        <span>{skipConfirmState.error}</span>
+                      )}
                     </div>
                   )}
 

@@ -9,6 +9,7 @@ import type {
 } from "@/types/planner";
 
 type Presets = Record<PresetId, RouteCachePayload>;
+type BreakTarget = Pick<BreakWaypointForRecalc, "placeId" | "legIndex">;
 
 export const CACHE_MISS =
   "This edit can’t be recalculated in this build. Your plan is unchanged.";
@@ -73,7 +74,7 @@ function lookup(
 export function cachedEditInputs(
   presets: Presets,
   presetId: PresetId,
-  breaks: readonly Pick<BreakWaypointForRecalc, "placeId" | "legIndex">[] = []
+  breaks: readonly BreakTarget[] = []
 ) {
   if (!Array.isArray(breaks)) return null;
   const { stops, baselineLegs, candidates } = presets[presetId];
@@ -126,6 +127,27 @@ export function cachedEditIssue(
     }
   }
   return null;
+}
+
+// Always return the full inputs to Apply. The second check only decides
+// whether explicitly dismissing the preview would make this Skip possible.
+export function cachedEditProposal(
+  presets: Presets,
+  presetId: PresetId,
+  stopIndex: number | undefined,
+  saved: BreakTarget | null,
+  preview: BreakTarget | null,
+  replacement?: LngLat
+) {
+  if (stopIndex === undefined) {
+    return { inputs: null, issue: null, canDismissPreview: false };
+  }
+  const savedOnly = saved ? [saved] : [];
+  const inputs = cachedEditInputs(presets, presetId, preview ? [...savedOnly, preview] : savedOnly);
+  const issue = cachedEditIssue(presets, inputs, stopIndex, replacement);
+  const canDismissPreview = !!issue && !replacement && !!preview &&
+    cachedEditIssue(presets, cachedEditInputs(presets, presetId, savedOnly), stopIndex) === null;
+  return { inputs, issue, canDismissPreview };
 }
 
 export function cachedCandidateLeg(
