@@ -75,7 +75,7 @@ export function HeaderBar({
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || document.querySelector("dialog:modal")) return;
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();

@@ -163,6 +163,8 @@ interface RouteMapProps {
   onUndoDispatchEdit?: (source?: StopActivationSource) => void;
   selectedCandidateId: string | null;
   onSelectCandidateFromMap: (candidateId: string) => void;
+  previewActionsRef: React.RefObject<HTMLDivElement | null>;
+  onCompareLegs: React.MouseEventHandler<HTMLButtonElement>;
   onAddPreviewBreak: () => void;
   onDismissPreview: () => void;
   onRemoveAddedBreak: () => void;
@@ -207,6 +209,8 @@ export function RouteMap({
   onUndoDispatchEdit,
   selectedCandidateId,
   onSelectCandidateFromMap,
+  previewActionsRef,
+  onCompareLegs,
   onAddPreviewBreak,
   onDismissPreview,
   onRemoveAddedBreak,
@@ -901,7 +905,7 @@ export function RouteMap({
     if (selectedStopIndex === null) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (resolveStopKeyboardAction(event.key, "card") === "close") {
-        if (isSkipLoadingRef.current) return;
+        if (isSkipLoadingRef.current || document.querySelector("dialog:modal")) return;
         event.preventDefault();
         onCloseStopPopupRef.current?.(true);
       }
@@ -1511,7 +1515,7 @@ export function RouteMap({
                 </div>
               )}
             </div>
-            <div className="flex items-center gap-1.5 ml-auto">
+            <div ref={previewActionsRef} className="ml-auto flex flex-wrap items-center gap-1.5">
               {!previewIsActive && (
                 <button
                   type="button"
@@ -1533,6 +1537,16 @@ export function RouteMap({
                   {activeBreakLabel
                     ? <ReplaceBreakLabel current={activeBreakLabel} />
                     : "Add Break"}
+                </button>
+              )}
+              {!isDemoMode && (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={onCompareLegs}
+                  className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-slate-800 shadow-2xs hover:bg-slate-100"
+                >
+                  Compare legs
                 </button>
               )}
               <button

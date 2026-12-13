@@ -3,6 +3,7 @@ import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CandidateInspector } from "@/components/CandidateInspector";
 import { HeaderBar } from "@/components/HeaderBar";
 import { RouteMap } from "@/components/RouteMap";
 import { RoutePicker } from "@/components/RoutePicker";
@@ -141,6 +142,8 @@ describe("Bundled sample route JSONs (8-stop, 10-stop, 12-stop)", () => {
       minStopMin: 8,
       selectedCandidateId: null,
       onSelectCandidateFromMap: vi.fn(),
+      previewActionsRef: { current: null },
+      onCompareLegs: vi.fn(),
       onAddPreviewBreak: vi.fn(),
       onDismissPreview: vi.fn(),
       onRemoveAddedBreak: vi.fn(),
@@ -168,6 +171,39 @@ describe("Bundled sample route JSONs (8-stop, 10-stop, 12-stop)", () => {
     expect(alternate).toContain("Current: Shell on Leg 9");
     expect(alternate).not.toContain("Add Break");
     expect(preview).toContain("Dismiss");
+    expect(preview).toContain('aria-haspopup="dialog"');
+    expect(alternate).toContain("Compare legs");
+    expect(active).not.toContain("Compare legs");
+    const ordinary = renderToStaticMarkup(
+      createElement(RouteMap, { ...props, previewBreak: addedBreak, addedBreak: null, activeBreakLabel: null })
+    );
+    expect(ordinary).toContain("Add Break");
+    expect(ordinary).toContain("Compare legs");
+    expect(ordinary).not.toContain("<table");
+    const guided = renderToStaticMarkup(
+      createElement(RouteMap, { ...props, isDemoMode: true, previewBreak: addedBreak, addedBreak: null, activeBreakLabel: null })
+    );
+    expect(guided).toContain("Add Break");
+    expect(guided).not.toContain("Compare legs");
+  });
+
+  it("keeps the selected leg and caveats in a separate named comparison dialog", () => {
+    const cache = loadAllRouteCaches()["campbell-10-now-or-later"];
+    const [candidate] = evaluateAllCandidates(
+      cache.candidates, cache.baselineLegs, cache.legs,
+      { slackBudgetSec: 720, minStopSec: 480, legFilter: 8, needFilter: "all" }
+    );
+    const dialog = renderToStaticMarkup(createElement(CandidateInspector, {
+      candidate, activePreviewLegIndex: 8, minStopSec: 480,
+      isAdded: false, activeBreakLabel: null,
+      onSelectLegToPreview: vi.fn(), onAddBreakOnLeg: vi.fn(),
+      onRemoveBreak: vi.fn(), onClose: vi.fn(),
+    }));
+    expect(dialog).toContain('<dialog aria-label="Compare legs for ');
+    expect(dialog).toContain("Close comparison");
+    expect(dialog).toContain("Unverified in Overture Places");
+    expect(dialog.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(dialog.match(/aria-pressed=/g)).toHaveLength(10);
   });
 
   it("all 3 JSONs have valid schema, exact stop counts/ordering, coordinates inside Overture bounds, and import offline with 0 fetch calls", () => {

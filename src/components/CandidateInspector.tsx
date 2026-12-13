@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -28,7 +28,7 @@ interface CandidateInspectorProps {
   isAdded: boolean;
   activeBreakLabel: string | null;
   checkingLiveLegKey?: string | null;
-  onCheckLiveLeg?: (placeId: string, legIndex: LegIndex) => void;
+  onCheckLiveLeg?: (placeId: string, legIndex: LegIndex) => string | undefined;
   onSelectLegToPreview: (legIndex: LegIndex) => void;
   onAddBreakOnLeg: (candidate: EvaluatedCandidate, legIndex: LegIndex) => void;
   onRemoveBreak: () => void;
@@ -48,7 +48,14 @@ export function CandidateInspector({
   onRemoveBreak,
   onClose,
 }: CandidateInspectorProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [cacheError, setCacheError] = useState<string>();
   const [copiedId, setCopiedId] = useState(false);
+
+  useEffect(() => {
+    dialogRef.current?.showModal();
+  }, []);
+
   const { place, allLegs } = candidate;
   const bestLeg = allLegs.reduce<typeof allLegs[number] | null>((best, leg) => {
     if (!leg.routeAvailable || leg.addedDriveSec === null) return best;
@@ -80,16 +87,19 @@ export function CandidateInspector({
       : "Overture status: Unverified";
 
   return (
-    <section
-      aria-label={`Overture Place details for ${place.name}`}
-      className="shrink-0 flex flex-col max-h-[38vh] border-t-2 border-slate-900 bg-white shadow-[0_-8px_24px_rgba(15,23,42,0.08)]"
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      aria-label={`Compare legs for ${place.name}`}
+      {...({ closedby: "any" } as Record<string, string>)}
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-32px)] w-[calc(100vw-32px)] max-w-[540px] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/35 open:flex lg:top-[112px] lg:left-[436px] lg:max-h-[min(680px,calc(100dvh-152px))]"
     >
       {/* Inspector Header */}
-      <div className="flex items-start justify-between gap-2 border-b border-slate-200 px-3.5 py-2.5 bg-slate-50">
+      <div className="flex shrink-0 items-start justify-between gap-2 border-b border-slate-200 px-3.5 py-2.5 bg-slate-50">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="inline-flex items-center rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900">
-              Inspector
+              Compare legs
             </span>
             <h2 className="text-sm font-bold text-slate-900 truncate">
               {place.name}
@@ -107,16 +117,22 @@ export function CandidateInspector({
 
         <button
           type="button"
-          onClick={onClose}
-          aria-label={`Close details for ${place.name}`}
+          onClick={() => dialogRef.current?.close()}
+          aria-label={`Close comparison for ${place.name}`}
           className="rounded-md p-1 text-slate-500 hover:bg-slate-200/70 hover:text-slate-900"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
 
+      {cacheError && (
+        <p role="alert" className="shrink-0 bg-amber-50 px-3.5 py-2 text-xs text-amber-950">
+          {cacheError}
+        </p>
+      )}
+
       {/* Scrollable Inspector Body */}
-      <div className="rail-scroll max-h-[340px] overflow-y-auto px-3.5 py-3 space-y-3">
+      <div className="rail-scroll min-h-0 overflow-y-auto overscroll-contain px-3.5 py-3 space-y-3">
         {/* Amber Honesty Callout */}
         <div
           role="note"
@@ -138,9 +154,9 @@ export function CandidateInspector({
         {/* Cross-Leg Comparison Mini-Table */}
         <div>
           <h3 className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
-            Compare legs · {minStopSec / 60} min minimum
+            Preview on Leg {activeLegOption.legIndex} · {minStopSec / 60} min minimum
           </h3>
-          <div className="overflow-hidden rounded-md border border-slate-200">
+          <div className="overflow-x-auto rounded-md border border-slate-200">
             <table className="w-full border-collapse text-left text-[11px]">
               <caption className="visually-hidden">
                 Comparison of routed detour duration across all {allLegs.length}{" "}
@@ -151,13 +167,13 @@ export function CandidateInspector({
                   <th scope="col" className="px-2 py-1.5 font-semibold">
                     Leg
                   </th>
-                  <th scope="col" className="px-2 py-1.5 font-semibold text-right">
+                  <th scope="col" className="whitespace-nowrap px-2 py-1.5 font-semibold text-right">
                     +Drive
                   </th>
-                  <th scope="col" className="px-2 py-1.5 font-semibold text-right">
-                    Stop Left
+                  <th scope="col" className="whitespace-nowrap px-2 py-1.5 font-semibold text-right">
+                    Break time
                   </th>
-                  <th scope="col" className="px-2 py-1.5 font-semibold text-right">
+                  <th scope="col" className="whitespace-nowrap px-2 py-1.5 font-semibold text-right">
                     Status
                   </th>
                 </tr>
@@ -184,7 +200,11 @@ export function CandidateInspector({
                       <td className="px-2 py-1.5">
                         <button
                           type="button"
-                          onClick={() => onSelectLegToPreview(legOpt.legIndex)}
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            setCacheError(undefined);
+                            onSelectLegToPreview(legOpt.legIndex);
+                          }}
                           className="group text-left"
                         >
                           <div className="flex items-center gap-1">
@@ -206,12 +226,12 @@ export function CandidateInspector({
                           </div>
                         </button>
                       </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums font-semibold text-slate-900">
+                      <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums font-semibold text-slate-900">
                         {legOpt.routeAvailable
                           ? formatAddedDrive(legOpt.addedDriveSec)
                           : "N/A"}
                       </td>
-                      <td className="px-2 py-1.5 text-right tabular-nums text-slate-700">
+                      <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-700">
                         {legOpt.routeAvailable ? stopLeftCell : "—"}
                       </td>
                       <td className="px-2 py-1.5 text-right">
@@ -225,7 +245,7 @@ export function CandidateInspector({
                               `${place.id}:${legOpt.legIndex}`
                             }
                             onClick={() =>
-                              onCheckLiveLeg(place.id, legOpt.legIndex)
+                              setCacheError(onCheckLiveLeg(place.id, legOpt.legIndex))
                             }
                             className="inline-flex items-center gap-1 rounded border border-indigo-300 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-indigo-800 hover:bg-indigo-50 disabled:opacity-50"
                           >
@@ -390,6 +410,6 @@ export function CandidateInspector({
           )}
         </div>
       </div>
-    </section>
+    </dialog>
   );
 }

@@ -116,7 +116,7 @@ interface CandidateCardProps {
   isDimmedForDemo?: boolean;
   checkingLiveLegKey?: string | null;
   onCheckLiveLeg?: (placeId: string, legIndex: LegIndex) => void;
-  onPreview: (candidate: EvaluatedCandidate) => void;
+  onPreview: (candidate: EvaluatedCandidate, keyboard: boolean) => void;
   onAddBreak: (candidate: EvaluatedCandidate) => void;
   onRemoveBreak: () => void;
 }
@@ -160,7 +160,7 @@ export function CandidateCard({
     <article
       data-candidate-id={place.id}
       data-demo-target-card={demoHighlightAction ? "true" : undefined}
-      className={`rounded-lg border p-3 transition-all ${borderStyle} ${
+      className={`rounded-lg border p-3 transition-[background-color,border-color,box-shadow] ${borderStyle} ${
         isDimmedForDemo
           ? "opacity-55 hover:opacity-100 focus-within:opacity-100"
           : ""
@@ -170,7 +170,7 @@ export function CandidateCard({
       <div className="flex items-start justify-between gap-2">
         <button
           type="button"
-          onClick={() => onPreview(candidate)}
+          onClick={(event) => onPreview(candidate, event.detail === 0)}
           aria-pressed={isPreviewed}
           className="group text-left min-w-0 flex-1 rounded focus-visible:outline-offset-2"
         >
@@ -344,8 +344,8 @@ export function CandidateCard({
           data-demo-next={
             demoHighlightAction === "preview" ? "safeway_preview" : undefined
           }
-          onClick={() => onPreview(candidate)}
-          aria-label={`Preview ${place.name} and inspect Overture details`}
+          onClick={(event) => onPreview(candidate, event.detail === 0)}
+          aria-label={`Preview ${place.name} on Leg ${selectedLeg.legIndex}`}
           className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-semibold shadow-2xs transition-colors ${
             demoHighlightAction === "preview"
               ? "demo-next-ring border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700"
@@ -355,7 +355,7 @@ export function CandidateCard({
           }`}
         >
           <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-          {isPreviewed ? "Inspecting" : "Preview"}
+          {isPreviewed ? "Previewing" : "Preview"}
         </button>
 
         {isAdded ? (

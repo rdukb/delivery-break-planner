@@ -238,6 +238,9 @@ function PlannerSession({
     null
   );
 
+  const [comparisonOpen, setComparisonOpen] = useState(false);
+  const previewActionsRef = useRef<HTMLDivElement>(null);
+
   // Route state: Baseline vs Previewed vs Added
   const [previewTarget, setPreviewTarget] = useState<{
     placeId: string;
@@ -844,7 +847,8 @@ function PlannerSession({
     );
   };
 
-  const handleCheckCandidateLeg = (placeId: string, legIndex: LegIndex) => {
+  // Report a miss where the check originated, including inside the modal.
+  const handleCheckCandidateLeg = (placeId: string, legIndex: LegIndex): string | undefined => {
     if (!activeDispatchEdit) return;
     const leg = effectiveRoute.legs.find((l) => l.legIndex === legIndex);
     const from = effectiveRoute.stops.find((s) => s.id === leg?.fromStopId);
@@ -853,13 +857,9 @@ function PlannerSession({
       presets, activePresetId, placeId, legIndex, from.coordinates, to.coordinates
     );
     if (!route) {
-      setCandidateCheckError(
-        `No cached detour for this break on Leg ${legIndex}. ${CACHE_MISS}`
-      );
-      return;
+      return `No cached detour for this break on Leg ${legIndex}. ${CACHE_MISS}`;
     }
 
-    setCandidateCheckError(null);
     setActiveDispatchEdit({
       ...activeDispatchEdit,
       recalculatedBreakRoutes: {
@@ -869,7 +869,14 @@ function PlannerSession({
     });
   };
 
-  const handlePreviewCandidate = (candidate: EvaluatedCandidate) => {
+  const handlePreviewCandidate = (candidate: EvaluatedCandidate, keyboard = false) => {
+    // Skip the rest of the result cards when previewing by keyboard.
+    // The guided tour manages its own focus through the spotlight.
+    if (keyboard && !isSampleActive) {
+      requestAnimationFrame(() => {
+        previewActionsRef.current?.querySelector<HTMLButtonElement>("button:enabled")?.focus();
+      });
+    }
     setPreEditPreviewTarget(null);
     setPreviewTarget({
       placeId: candidate.place.id,
@@ -901,6 +908,7 @@ function PlannerSession({
   ) => {
     const legOpt = candidate.allLegs.find((l) => l.legIndex === legIndex);
     if (!legOpt || !legOpt.routeAvailable) return;
+    setComparisonOpen(false);
     setAddedTarget({ placeId: candidate.place.id, legIndex });
     setPreEditBreak(null);
     setPreEditAddedTarget(null);
@@ -1436,7 +1444,9 @@ function PlannerSession({
                         isDimmedForDemo={isDimmedForDemo}
                         onCheckLiveLeg={
                           activeDispatchEdit
-                            ? handleCheckCandidateLeg
+                            ? (placeId, legIndex) => setCandidateCheckError(
+                                handleCheckCandidateLeg(placeId, legIndex) ?? null
+                              )
                             : undefined
                         }
                         onPreview={handlePreviewCandidate}
@@ -1451,29 +1461,6 @@ function PlannerSession({
               )}
             </div>
           </section>
-
-          {/* Selected Candidate Inspector (Overture Data & Honesty Panel) */}
-          {previewCandidate && previewBreak && (
-            <CandidateInspector
-              candidate={previewCandidate}
-              activePreviewLegIndex={previewBreak.legIndex}
-              minStopSec={minStopMin * 60}
-              isAdded={addedBreak?.placeId === previewCandidate.place.id && addedBreak.legIndex === previewBreak.legIndex}
-              activeBreakLabel={activeBreakLabel}
-              onCheckLiveLeg={
-                activeDispatchEdit ? handleCheckCandidateLeg : undefined
-              }
-              onSelectLegToPreview={(legIndex) =>
-                setPreviewTarget({
-                  placeId: previewCandidate.place.id,
-                  overrideLegIndex: legIndex,
-                })
-              }
-              onAddBreakOnLeg={handleAddBreakOnLeg}
-              onRemoveBreak={handleRemoveAddedBreak}
-              onClose={handleDismissPreview}
-            />
-          )}
         </aside>
 
         {/* Right MapLibre Canvas */}
@@ -1524,6 +1511,12 @@ function PlannerSession({
           onUndoDispatchEdit={handleUndoDispatchEdit}
           selectedCandidateId={previewCandidate?.place.id ?? null}
           onSelectCandidateFromMap={handleSelectCandidateFromMap}
+          previewActionsRef={previewActionsRef}
+          onCompareLegs={(event) => {
+            // Native dialog close restores the previously focused element.
+            event.currentTarget.focus({ preventScroll: true });
+            setComparisonOpen(true);
+          }}
           onAddPreviewBreak={() => {
             if (previewCandidate && previewBreak) {
               handleAddBreakOnLeg(previewCandidate, previewBreak.legIndex);
@@ -1532,6 +1525,31 @@ function PlannerSession({
           onDismissPreview={handleDismissPreview}
           onRemoveAddedBreak={handleRemoveAddedBreak}
         />
+
+        {comparisonOpen && previewCandidate && previewBreak && (
+          <CandidateInspector
+            candidate={previewCandidate}
+            activePreviewLegIndex={previewBreak.legIndex}
+            minStopSec={minStopMin * 60}
+            isAdded={
+              addedBreak?.placeId === previewCandidate.place.id &&
+              addedBreak.legIndex === previewBreak.legIndex
+            }
+            activeBreakLabel={activeBreakLabel}
+            onCheckLiveLeg={
+              activeDispatchEdit ? handleCheckCandidateLeg : undefined
+            }
+            onSelectLegToPreview={(legIndex) =>
+              setPreviewTarget({
+                placeId: previewCandidate.place.id,
+                overrideLegIndex: legIndex,
+              })
+            }
+            onAddBreakOnLeg={handleAddBreakOnLeg}
+            onRemoveBreak={handleRemoveAddedBreak}
+            onClose={() => setComparisonOpen(false)}
+          />
+        )}
       </main>
 
       {/* Unified Driver.js-style spotlight + single short callout across all real demo actions (Preview -> Revert) */}

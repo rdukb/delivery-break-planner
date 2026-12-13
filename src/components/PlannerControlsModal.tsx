@@ -29,7 +29,7 @@ const BREAK_CONTROLS: readonly ControlReferenceItem[] = [
   {
     label: "Preview",
     description:
-      "Inspect a stop’s road detour, added drive time, and Overture details without changing your route.",
+      "See the detour and time left without changing your route. Choose Compare legs on the preview to check other legs and Overture details.",
     icon: <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />,
     badgeClassName:
       "border border-slate-300 bg-white text-slate-800 shadow-2xs",

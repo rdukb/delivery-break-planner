@@ -334,7 +334,7 @@ export function ItineraryStrip({
             </span>
           </button>
 
-          {/* Compact active or previewed break strip when collapsed */}
+          {/* Keep only the added break here so preview never shrinks the results */}
           {addedBreak && (
             <div
               className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-1 text-[11px] ${
@@ -376,38 +376,6 @@ export function ItineraryStrip({
               </button>
             </div>
           )}
-
-          {previewBreak &&
-            (!addedBreak ||
-              addedBreak.placeId !== previewBreak.placeId ||
-              addedBreak.legIndex !== previewBreak.legIndex) && (
-              <div className="flex items-center justify-between gap-2 rounded-md border border-dashed border-amber-500 bg-amber-50/90 px-2.5 py-1 text-[11px] text-amber-950">
-                <div className="min-w-0 truncate">
-                  <span className="font-bold uppercase tracking-wide mr-1.5">
-                    Preview
-                  </span>
-                  <span className="font-semibold">{previewBreak.placeName}</span>
-                  <span className="opacity-80">
-                    {" "}
-                    ({legReference(previewBreak.legIndex, activeDispatchEdit)} ·{" "}
-                    {formatAddedDrive(previewBreak.addedDriveSec)} drive ·{" "}
-                    {formatBreakTimeLeftCompact(
-                      previewBreak.timeLeftSec,
-                      minStopMin * 60
-                    )}
-                    )
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={onDismissPreview}
-                  aria-label={`Dismiss preview of ${previewBreak.placeName}`}
-                  className="rounded p-0.5 text-amber-800 hover:bg-amber-100"
-                >
-                  <X className="h-3 w-3" aria-hidden="true" />
-                </button>
-              </div>
-            )}
         </div>
       ) : (
         <ol
